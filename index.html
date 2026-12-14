@@ -105,7 +105,7 @@ label.ck input{width:20px;height:20px;accent-color:var(--acc)}
 <div id="top">
   <div><h1>Glow Pegs 3D</h1><div id="count">0 pegs</div></div>
   <div class="sp"></div>
-  <button id="bStop" hidden title="Stop the scrolling text"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg><span class="lbl">Stop scrolling</span></button>
+  <button id="bStop" hidden title="Stop"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg><span class="lbl" id="stopLbl">Stop scrolling</span></button>
   <button id="bShow" title="Slideshows"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M10 8l5 2.5-5 2.5z"/><path d="M8 21h8M12 17v4"/></svg><span class="lbl">Shows</span></button>
   <button id="bPat" title="Pictures and text"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg><span class="lbl">Pictures</span></button>
   <button id="bMore" title="Save, load and settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span class="lbl">More</span></button>
@@ -127,6 +127,9 @@ label.ck input{width:20px;height:20px;accent-color:var(--acc)}
   <h2 style="margin-top:16px">Pictures</h2>
   <p>Pegs pop in one by one. Your current picture can be undone.</p>
   <div class="pats" id="pats"></div>
+  <h2 style="margin-top:16px">Animations</h2>
+  <p>They play until you press Stop. Press Save while one plays to keep it for a show.</p>
+  <div class="pats" id="anims"></div>
   <h2 style="margin-top:16px">Stamp text</h2>
   <div class="row"><input type="text" id="txt" maxlength="24" value="HELLO" aria-label="Text to stamp"><button id="bTxt">Stamp</button></div>
   <label class="ck"><input type="checkbox" id="rainbowTxt" checked> Rainbow letters</label>
@@ -718,7 +721,7 @@ function startTicker(str, rainbow, col0 = colour, speed = null, delayMs = 0) {
   for (let i = 0; i < N; i++) if (grid[i]) { dropPeg(i, grid[i], Math.random() * 0.3, 0.4); grid[i] = 0; refreshCell(i); }
   ticker = { cols, r0, backup, pos: -COLS, acc: -delayMs / 1000 * (speed || scrollSpd), speed, spec: { text, rainbow: !!rainbow, colour: col0, speed: speed || scrollSpd } };
   tickerStep();
-  $('bStop').hidden = false; closePanels(); click(1.2);
+  $('bStop').hidden = false; $('stopLbl').textContent = 'Stop scrolling'; closePanels(); click(1.2);
 }
 function tickerStep() {
   const { cols, r0, pos } = ticker, L = cols.length;
@@ -732,12 +735,145 @@ function tickerStep() {
 }
 function stopTicker() {
   if (!ticker) return;
-  const { r0, backup } = ticker; ticker = null;
+  const { r0, backup, kind } = ticker; ticker = null;
   for (let i = 0; i < N; i++) {
-    const r = (i / COLS) | 0, band = r >= r0 && r < r0 + 7;
+    const r = (i / COLS) | 0, band = kind === 'anim' || (r >= r0 && r < r0 + 7);
     if ((band || !grid[i]) && grid[i] !== backup[i]) { grid[i] = backup[i]; refreshCell(i); if (grid[i]) anim.set(i, { t0: now() + Math.random() * 250 }); }
   }
   dirty(); updCount(); save(); $('bStop').hidden = true;
+}
+
+// ---------- animations ----------
+// Each one draws a frame into buf (colour index per hole, 0 = empty) for time t in seconds.
+// Board coordinates: x from -20 (left) to 20, y from -12 (bottom) to 12.
+const hsh = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+function plot(buf, x, y, c) {
+  const r = Math.round((ROWS - 1) / 2 - y / RH), cc = Math.round(x + (COLS - 1) / 2 - (r & 1 ? .5 : 0)), i = idx(r, cc);
+  if (i >= 0) buf[i] = c;
+}
+function each(buf, fn) { for (let i = 0; i < N; i++) if (valid[i]) { const v = fn(cx[i], cy[i], i); if (v) buf[i] = v; } }
+const inHeart = (x, y, s) => { x /= s; y = y / s + 0.12; return (x * x + y * y - 1) ** 3 - x * x * y ** 3 <= 0; };
+const ANIMS = {
+  fireworks: { name: 'Fireworks', g: 'radial-gradient(#fff3dc 10%,#ff4fc8 40%,#2f6bff)', f(buf, t) {
+    for (let k = 0; k < 3; k++) {
+      const P = 4.2, tt = t + k * 1.4, seed = Math.floor(tt / P) * 3 + k, a = tt % P;
+      const x0 = -14 + hsh(seed) * 28, yb = 1 + hsh(seed + .5) * 8, col = [C.r, C.o, C.y, C.g, C.c, C.b, C.v, C.p][Math.floor(hsh(seed + .3) * 8)], col2 = [C.y, C.w, C.c, C.p][Math.floor(hsh(seed + .7) * 4)];
+      if (a < 1) { const y = -12 + (yb + 12) * a; plot(buf, x0, y, C.w); plot(buf, x0, y - 1, C.y); if (a > .2) plot(buf, x0 + (hsh(seed + t) - .5) * .6, y - 2.2, C.o); continue; }
+      const u = Math.min(1, (a - 1) / 1.6), r = (1 - (1 - u) ** 2) * 8.5, g = (a - 1) ** 2 * 1.3;
+      if (a < 1.25) { plot(buf, x0, yb, C.w); for (let q = 0; q < 6; q++) plot(buf, x0 + Math.cos(q) * 1.2, yb + Math.sin(q) * 1.2, C.w); }
+      const sparse = a > 2.7;
+      for (let q = 0; q < 18; q++) { if (sparse && (q + Math.floor(t * 8)) % 2) continue; const an = q / 18 * 6.283 + seed; plot(buf, x0 + Math.cos(an) * r, yb + Math.sin(an) * r - g, a > 3.4 ? col2 : col); }
+      for (let q = 0; q < 10; q++) { if (sparse && q % 2) continue; const an = q / 10 * 6.283 + seed + .3; plot(buf, x0 + Math.cos(an) * r * .55, yb + Math.sin(an) * r * .55 - g, col2); }
+    }
+  } },
+  flag: { name: 'Waving flag', g: 'linear-gradient(#ff2a3d 0 20%,#fff3dc 20% 40%,#ff2a3d 40% 60%,#fff3dc 60% 80%,#2f6bff 80%)', f(buf, t) {
+    each(buf, (x, y) => {
+      if (Math.abs(x + 15.5) < .6 && y < 10.5) return C.w; // pole
+      if (Math.abs(x + 15.5) < 1.1 && y > 10.4 && y < 11.6) return C.y; // knob
+      const u = (x + 14.5) / 30; if (u < 0 || u > 1) return 0;
+      const yy = y - Math.sin(u * 7 - t * 5) * 1.5 * u - Math.sin(u * 3.1 - t * 2.3) * .6 * u;
+      if (yy < -5 || yy > 9.6) return 0;
+      if (u < .42 && yy > 2.6) return (Math.round(x * 2) + Math.round(yy * 1.2)) % 3 === 0 ? C.w : C.b;
+      return Math.floor((9.6 - yy) / 14.6 * 7) % 2 ? C.w : C.r;
+    });
+  } },
+  storm: { name: 'Thunderstorm', g: 'linear-gradient(#fff3dc,#2f6bff 60%,#1fe8ff)', f(buf, t) {
+    const flash = (t % 3.7) < .22 || ((t % 3.7) > .35 && (t % 3.7) < .45), bolt = Math.floor(t / 3.7);
+    each(buf, (x, y) => { const cl = y > 7.5 + Math.sin(x * .5 + t * .4) * 1.2 + Math.sin(x * 1.3 - t * .3) * .6; return cl ? (flash ? C.w : (Math.round(x + y) % 4 ? C.b : C.v)) : 0; });
+    for (let k = 0; k < 46; k++) { const x = hsh(k) * 42 - 21 - ((t * 3) % 4), y = 8 - ((t * 16 * (0.8 + hsh(k + 9) * .4) + hsh(k + 4) * 21) % 21); plot(buf, x, y, C.c); plot(buf, x + .3, y + 1, C.b); }
+    if (flash) { let x = -10 + hsh(bolt) * 20, y = 7; while (y > -12) { plot(buf, x, y, C.y); plot(buf, x + .5, y, C.w); y -= .9; x += (hsh(bolt * 7 + y) - .5) * 2.4; } }
+    each(buf, (x, y) => y < -11.3 ? (flash ? C.w : C.g) : 0);
+  } },
+  ball: { name: 'Bouncing ball', g: 'radial-gradient(circle at 35% 35%,#fff3dc 10%,#ff2a3d 30%,#ff7a1a)', f(buf, t) {
+    const per = 7, ph = (t % per) / per, x = -15 + 30 * (ph < .5 ? ph * 2 : 2 - ph * 2), b = Math.abs(Math.sin(t * 2.7)), y = -8.6 + 16 * b, sq = b < .12 ? 1.25 : 1;
+    each(buf, (px, py) => py < -11.3 ? C.g : 0);
+    const sh = 2.5 - b * 1.4; each(buf, (px, py) => py < -9.8 && py > -11.3 && Math.abs(px - x) < sh ? C.v : 0);
+    for (let k = 1; k <= 4; k++) { const tt = t - k * .07, pph = (tt % per) / per, tx = -15 + 30 * (pph < .5 ? pph * 2 : 2 - pph * 2), ty = -8.6 + 16 * Math.abs(Math.sin(tt * 2.7)); if (k > 2) plot(buf, tx - (ph < .5 ? 1 : -1) * k * .5, ty, C.o); }
+    each(buf, (px, py) => { const dx = (px - x) / (3.2 * sq), dy = (py - y) / (3.2 / sq); const d = dx * dx + dy * dy; if (d > 1) return 0; return (dx + .35) ** 2 + (dy - .4) ** 2 < .12 ? C.w : (d > .7 ? C.o : C.r); });
+  } },
+  pinwheel: { name: 'Pinwheel', g: 'conic-gradient(#ff2a3d,#ffe12e,#2bff6a,#1fe8ff,#2f6bff,#ff4fc8,#ff2a3d)', f(buf, t) {
+    each(buf, (x, y) => {
+      if (Math.abs(x) < .6 && y < 0) return C.g;
+      const dx = x, dy = y - 2, r = Math.hypot(dx, dy); if (r > 10.5) return 0; if (r < 1.2) return C.y;
+      const a = Math.atan2(dy, dx) - t * 3 + r * .17, s = Math.floor((((a / 6.283) % 1 + 1) % 1) * 8);
+      return [C.r, C.o, C.y, C.g, C.c, C.b, C.v, C.p][s];
+    });
+  } },
+  ocean: { name: 'Ocean waves', g: 'linear-gradient(#ffe12e 0 25%,#1fe8ff 25% 55%,#2f6bff 55% 80%,#9d4dff 80%)', f(buf, t) {
+    const wave = (x, k) => Math.sin(x * .38 - t * 2.1 + k) * 1.3 + Math.sin(x * .17 + t * 1.1 + k) * .8;
+    const bx = Math.sin(t * .35) * 9, by = wave(bx, 0) - 1;
+    each(buf, (x, y) => {
+      const d = Math.hypot(x - 13, y - 8); if (d < 2.8) return C.y; if (d < 3.6) return C.o;
+      const top = wave(x, 0) - 1;
+      if (y > top + .9) {
+        // boat
+        const lx = x - bx, ly = y - by;
+        if (ly > .3 && ly < 2 && Math.abs(lx) < 3.6 - (2 - ly) * .7) return C.o;
+        if (Math.abs(lx - .2) < .5 && ly > 1.6 && ly < 8) return C.w;
+        if (lx > .6 && ly > 2.2 && ly < 7.6 && lx < (7.6 - ly) * .75) return C.w;
+        return 0;
+      }
+      if (y > top - .2) return C.w;
+      if (y > wave(x, 2) - 5) return C.c;
+      if (y > wave(x, 4) - 8.5) return C.b;
+      return C.v;
+    });
+  } },
+  heart: { name: 'Beating heart', g: 'radial-gradient(#ff4fc8 20%,#ff2a3d 60%)', f(buf, t) {
+    const b = t % 1.1, p = Math.exp(-((b - .08) ** 2) * 220) + .7 * Math.exp(-((b - .32) ** 2) * 220), s = 8.2 * (1 + .16 * p);
+    each(buf, (x, y) => inHeart(x, y - .5, s) ? (inHeart(x, y - .5, s - 1.3) ? ((x + 3.2) ** 2 + (y - 4) ** 2 < 2.2 ? C.w : C.r) : C.p) : 0);
+    const R = 10 + b * 16; for (let q = 0; q < 28; q++) { const an = q / 28 * 6.283; if (b < .9) plot(buf, Math.cos(an) * R * 1.3, Math.sin(an) * R * .9, b < .45 ? C.p : C.v); }
+  } },
+  snow: { name: 'Snowfall', g: 'linear-gradient(#2f6bff,#fff3dc)', f(buf, t) {
+    each(buf, (x, y) => {
+      if (Math.hypot(x + 14, y - 8.5) < 2.4 && Math.hypot(x + 13, y - 9.3) > 2.1) return C.y; // moon
+      if (y < -8.5 + Math.sin(x * .3) * 1.3) return C.w;
+      for (const tx of [-9, 10]) { const h = y + 8.5; if (h > 0 && h < 9 && Math.abs(x - tx) < (9 - h) * .45 + (h % 3) * .25 - .2) return C.g; if (Math.abs(x - tx) < .6 && h > -1 && h <= 0.6) return C.o; }
+      return 0;
+    });
+    for (let k = 0; k < 64; k++) { const sp = 1.6 + hsh(k + 3) * 2.2, y = 13 - ((t * sp + hsh(k + 7) * 26) % 26), x = hsh(k) * 44 - 22 + Math.sin(t * 1.3 + k) * 1.3; plot(buf, x, y, C.w); }
+  } },
+  campfire: { name: 'Campfire', g: 'radial-gradient(circle at 50% 70%,#ffe12e 15%,#ff7a1a 40%,#ff2a3d)', f(buf, t) {
+    each(buf, (x, y) => {
+      if (y < -8.6 && y > -11 && (Math.abs(y + 9.8 - x * .28) < .7 || Math.abs(y + 9.8 + x * .28) < .7) && Math.abs(x) < 8) return C.o;
+      const hgt = 15 * (1 - (x / 6.5) ** 2) * (.8 + .2 * Math.sin(t * 7 + x * 1.9)), v = (y + 9) / hgt;
+      if (hgt <= 0 || v < 0 || v > 1) return (hsh(Math.floor(x * 3) + Math.floor(y * 3) * 50) < .02 && y > 6 && Math.sin(t * 3 + x * y) > 0) ? C.w : 0;
+      const n = v + Math.sin(x * 1.7 + t * 9) * .12 + Math.sin(y * 1.3 - t * 13) * .1;
+      if (n > .92) return 0;
+      return n < .3 ? (Math.abs(x) < 2.2 ? C.w : C.y) : n < .55 ? C.y : n < .75 ? C.o : C.r;
+    });
+    for (let k = 0; k < 12; k++) { const a = (t * .8 + hsh(k)) % 1, x = (hsh(k + 2) - .5) * 8 + Math.sin(t * 4 + k) * 1.4, y = 2 + a * 11; if (a < .85) plot(buf, x, y, a < .4 ? C.y : C.o); }
+  } },
+  rocket: { name: 'Rocket launch', g: 'linear-gradient(#2f6bff,#fff3dc 50%,#ff7a1a)', f(buf, t) {
+    const T = t % 9; let ry, speed;
+    if (T < 1.6) { ry = -6.5; speed = 0; } else if (T < 4.2) { const u = (T - 1.6) / 2.6; ry = -6.5 + 6.5 * u * u; speed = u; } else if (T < 7.6) { ry = Math.sin(T * 3) * .3; speed = 1; } else { const u = (T - 7.6) / 1.4; ry = u * u * 26; speed = 1; }
+    for (let k = 0; k < 40; k++) { const y = 12 - ((hsh(k + 1) * 24 + t * 30 * speed) % 24), x = hsh(k) * 40 - 20; if (speed > .3 || T < 1.6) plot(buf, x, y, k % 5 ? C.w : C.c); if (speed > .8 && k % 2) plot(buf, x, y + 1, C.b); }
+    if (T < 4.2) each(buf, (x, y) => y < -11.3 ? C.g : (y < -10 && Math.abs(x) < 4 ? C.v : 0));
+    if (T > .6 && T < 4.6) for (let k = 0; k < 14; k++) { const a = hsh(k + 30), sx = (a - .5) * (6 + T * 5), sy = -10.5 + hsh(k + 40) * 2.4 + Math.sin(t * 2 + k) * .3; plot(buf, sx, sy, C.w); }
+    each(buf, (x, y) => {
+      const lx = x, ly = y - ry;
+      if (ly > 4.2 && ly < 7.2 && Math.abs(lx) < (7.2 - ly) * .6) return C.r;
+      if (ly >= -3 && ly <= 4.2 && Math.abs(lx) < 1.9) return (Math.hypot(lx, ly - 1.6) < .9) ? C.c : C.w;
+      if (ly > -4 && ly < -1 && Math.abs(lx) > 1.4 && Math.abs(lx) < 3.6 - (ly + 4) * .6) return C.r;
+      if (T > 1.2 && ly < -3 && ly > -3 - (3 + 2.5 * Math.abs(Math.sin(t * 17)) + speed * 2.5) && Math.abs(lx) < 1.5 - (-3 - ly) * .2) return ly > -4.4 ? C.w : (ly > -5.8 ? C.y : (Math.sin(t * 23 + ly) > 0 ? C.o : C.r));
+      return 0;
+    });
+  } }
+};
+function animFrame(key, t) { const b = new Uint8Array(N); ANIMS[key].f(b, t); return b; }
+function startAnim(key, delayMs = 0) {
+  if (!ANIMS[key]) return;
+  stopTicker();
+  const backup = grid.slice();
+  for (let i = 0; i < N; i++) if (grid[i]) { dropPeg(i, grid[i], Math.random() * 0.3, 0.4); grid[i] = 0; refreshCell(i); }
+  ticker = { kind: 'anim', key, backup, t: -delayMs / 1000, lastF: -1, spec: { anim: key, text: ANIMS[key].name } };
+  dirty(); updCount();
+  $('bStop').hidden = false; $('stopLbl').textContent = 'Stop animation'; closePanels(); click(1.4);
+}
+function animStep() {
+  const buf = animFrame(ticker.key, Math.max(0, ticker.t));
+  for (let i = 0; i < N; i++) if (valid[i] && grid[i] !== buf[i]) { grid[i] = buf[i]; anim.delete(i); refreshCell(i); }
+  dirty(); updCount();
 }
 
 // ---------- save / load ----------
@@ -775,7 +911,7 @@ $('fx').onchange = e => { fx = e.target.value; };
 $('bView').onclick = () => fitView(true);
 const panels = { bPat: $('pPat'), bMore: $('pMore'), bSave: $('pSave'), bShow: $('pShow') };
 function closePanels() { for (const p of Object.values(panels)) p.classList.remove('open'); }
-for (const [b, p] of Object.entries(panels)) $(b).onclick = e => { e.stopPropagation(); const o = !p.classList.contains('open'); closePanels(); p.classList.toggle('open', o); if (o && b === 'bMore') $('code').value = encode(); if (o) renderSaved(); if (o && b === 'bShow') renderShows(); if (o && b === 'bSave') { $('saveName').value = ticker ? ticker.spec.text : nextName(); $('saveNote').hidden = !ticker; $('saveName').select(); } };
+for (const [b, p] of Object.entries(panels)) $(b).onclick = e => { e.stopPropagation(); const o = !p.classList.contains('open'); closePanels(); p.classList.toggle('open', o); if (o && b === 'bMore') $('code').value = encode(); if (o) renderSaved(); if (o && b === 'bShow') renderShows(); if (o && b === 'bSave') { $('saveName').value = ticker ? ticker.spec.text : nextName(); $('saveNote').hidden = !ticker; $('saveNote').textContent = ticker && ticker.kind === 'anim' ? 'An animation is playing, so it\u2019ll be saved as that animation. It plays again when you load it or put it in a show.' : 'Your text is scrolling, so it\u2019ll be saved as scrolling text. It scrolls again when you load it or put it in a show.'; $('saveName').select(); } };
 
 // ---------- my pictures (saved in this browser) ----------
 const LIB = 'glowpegs.pictures.v1';
@@ -802,19 +938,22 @@ function delItem(key, id) { putItem(key, { id, deleted: true }); }
 function readLib() { return rawList(LIB).filter(x => !x.deleted && typeof x.code === 'string').sort((a, b) => (b.t || 0) - (a.t || 0)); }
 function nextName() { const a = readLib(); let n = a.length + 1; while (a.some(x => x.name === 'Picture ' + n)) n++; return 'Picture ' + n; }
 function currentGrid() { return ticker ? ticker.backup : grid; }
-function scrollSpec() { return ticker ? Object.assign({}, ticker.spec, { speed: ticker.speed || scrollSpd }) : null; }
+function scrollSpec() { return ticker && ticker.kind !== 'anim' ? Object.assign({}, ticker.spec, { speed: ticker.speed || scrollSpd }) : null; }
+function animSpec() { return ticker && ticker.kind === 'anim' ? ticker.key : null; }
 function savePicture() {
-  const g = currentGrid(), sc = scrollSpec();
-  if (!sc && !g.some(v => v)) { toast('Put some pegs in first'); return; }
+  const g = currentGrid(), sc = scrollSpec(), an = animSpec();
+  if (!sc && !an && !g.some(v => v)) { toast('Put some pegs in first'); return; }
   const name = ($('saveName').value || '').trim().slice(0, 40) || nextName();
-  const enc = encodeGrid(sc ? new Uint8Array(N) : g), a = readLib(), old = a.findIndex(x => x.name === name);
+  const enc = encodeGrid(sc || an ? new Uint8Array(N) : g), a = readLib(), old = a.findIndex(x => x.name === name);
   const item = { id: old >= 0 ? a[old].id : Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, code: enc };
   if (sc) item.scroll = sc;
+  if (an) item.anim = an;
   putItem(LIB, item);
   toast(old >= 0 ? 'Updated “' + name + '”' : 'Saved “' + name + '”'); click(1.5); click(2, 0.08);
   renderSaved(); renderShows(); $('saveName').value = nextName();
 }
-function drawThumb(cvs, g, sc) {
+function drawThumb(cvs, g, sc, an) {
+  if (an && ANIMS[an]) { g = animFrame(an, 2.3); sc = null; }
   const ctx = cvs.getContext('2d'), w = cvs.width = 168, h = cvs.height = 120;
   ctx.fillStyle = '#060507'; ctx.fillRect(0, 0, w, h);
   if (sc) {
@@ -839,9 +978,9 @@ function renderSaved() {
     for (const it of a) {
       const g = decode(it.code); if (!g) continue;
       const row = document.createElement('div'); row.className = 'it';
-      const cvs = document.createElement('canvas'); drawThumb(cvs, g, it.scroll); cvs.title = 'Load'; cvs.onclick = () => loadSaved(it);
+      const cvs = document.createElement('canvas'); drawThumb(cvs, g, it.scroll, it.anim); cvs.title = 'Load'; cvs.onclick = () => loadSaved(it);
       const txt = document.createElement('div'); const b = document.createElement('b'); b.textContent = it.name; const sm = document.createElement('small');
-      sm.textContent = (it.scroll ? 'Scrolling text · ' : '') + new Date(it.t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); txt.append(b, sm);
+      sm.textContent = (it.anim ? 'Animation · ' : it.scroll ? 'Scrolling text · ' : '') + new Date(it.t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); txt.append(b, sm);
       const acts = document.createElement('div'); acts.className = 'acts';
       const ld = document.createElement('button'); ld.textContent = 'Load'; ld.onclick = () => loadSaved(it);
       const del = document.createElement('button'); del.className = 'del'; del.title = 'Delete'; del.setAttribute('aria-label', 'Delete ' + it.name);
@@ -851,15 +990,17 @@ function renderSaved() {
     }
   }
 }
-function loadSaved(it) { const g = decode(it.code); if (!g) { toast('That picture could not be read'); return; } stopTicker(); if (it.scroll) { scrollSpd = it.scroll.speed || scrollSpd; $('scrollSpd').value = scrollSpd; startTicker(it.scroll.text, it.scroll.rainbow, it.scroll.colour || colour, it.scroll.speed); toast('Loaded “' + it.name + '”'); return; } snapshot(); restore(g, true); closePanels(); toast('Loaded “' + it.name + '”'); }
+function loadSaved(it) { const g = decode(it.code); if (!g) { toast('That picture could not be read'); return; } stopTicker(); if (it.anim && ANIMS[it.anim]) { startAnim(it.anim); toast('Playing “' + it.name + '”'); return; } if (it.scroll) { scrollSpd = it.scroll.speed || scrollSpd; $('scrollSpd').value = scrollSpd; startTicker(it.scroll.text, it.scroll.rainbow, it.scroll.colour || colour, it.scroll.speed); toast('Loaded “' + it.name + '”'); return; } snapshot(); restore(g, true); closePanels(); toast('Loaded “' + it.name + '”'); }
 $('bDoSave').onclick = savePicture;
 $('saveName').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') savePicture(); });
 for (const id of ['pSave', 'pPat', 'pMore', 'pShow']) $(id).addEventListener('pointerdown', e => e.stopPropagation());
 $('pats').innerHTML = pictures.map((p, k) => `<button data-k="${k}"><i style="--g:${p.g}"></i>${p.name}</button>`).join('');
+$('anims').innerHTML = Object.entries(ANIMS).map(([k, v]) => `<button data-a="${k}"><i style="--g:${v.g}"></i>${v.name}</button>`).join('');
+$('anims').addEventListener('click', e => { const b = e.target.closest('button'); if (b) startAnim(b.dataset.a); });
 $('pats').addEventListener('click', e => { const b = e.target.closest('button'); if (b) loadPicture(pictures[+b.dataset.k]); });
 $('bTxt').onclick = () => $('scrollTxt').checked ? startTicker($('txt').value, $('rainbowTxt').checked) : stampText($('txt').value, $('rainbowTxt').checked);
 $('scrollTxt').onchange = e => { $('bTxt').textContent = e.target.checked ? 'Scroll' : 'Stamp'; };
-$('bStop').onclick = () => { stopTicker(); toast('Scrolling stopped'); };
+$('bStop').onclick = () => { const a = ticker && ticker.kind === 'anim'; stopTicker(); toast(a ? 'Animation stopped' : 'Scrolling stopped'); };
 let scrollSpd = 9; $('scrollSpd').oninput = e => { scrollSpd = +e.target.value; };
 $('txt').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') $('bTxt').click(); });
 $('snd').onchange = e => { sndOn = e.target.checked; };
@@ -883,6 +1024,7 @@ function newShow() {
 }
 const slideGrid = sl => { const live = readLib().find(x => x.id === sl.pid); return decode(live ? live.code : sl.code); };
 const slideScroll = sl => { const live = readLib().find(x => x.id === sl.pid); return live ? (live.scroll || null) : (sl.scroll || null); };
+const slideAnim = sl => { const live = readLib().find(x => x.id === sl.pid); return live ? (live.anim || null) : (sl.anim || null); };
 const slideName = sl => { const live = readLib().find(x => x.id === sl.pid); return live ? live.name : sl.name; };
 function renderShows() {
   const a = readShows(), sh = getShow();
@@ -899,7 +1041,7 @@ function renderShows() {
   sh.slides.forEach((sl, k) => {
     const row = document.createElement('div'); row.className = 'it';
     const n = document.createElement('span'); n.className = 'n'; n.textContent = k + 1;
-    const cvs = document.createElement('canvas'); const g = slideGrid(sl); if (g) drawThumb(cvs, g, slideScroll(sl));
+    const cvs = document.createElement('canvas'); const g = slideGrid(sl); if (g) drawThumb(cvs, g, slideScroll(sl), slideAnim(sl));
     const b = document.createElement('b'); b.textContent = slideName(sl);
     const acts = document.createElement('div'); acts.className = 'acts';
     const mk = (label, title, fn, dis) => { const bt = document.createElement('button'); bt.textContent = label; bt.title = title; bt.setAttribute('aria-label', title); bt.disabled = dis; if (dis) bt.style.opacity = .35; bt.onclick = fn; acts.append(bt); };
@@ -925,8 +1067,8 @@ $('bDelShow').onclick = () => {
 $('bAddSlide').onclick = () => {
   if (!getShow()) return;
   const v = $('addPic').value;
-  if (v === '__board') { const g = currentGrid(), sc = scrollSpec(); if (sc) { updShow(s => s.slides.push({ pid: '', code: encodeGrid(new Uint8Array(N)), name: sc.text, scroll: sc })); } else { if (!g.some(x => x)) { toast('The board is empty'); return; } updShow(s => s.slides.push({ pid: '', code: encodeGrid(g), name: 'Board snapshot' })); } }
-  else { const it = readLib().find(x => x.id === v); if (!it) return; updShow(s => s.slides.push(Object.assign({ pid: it.id, code: it.code, name: it.name }, it.scroll ? { scroll: it.scroll } : {}))); }
+  if (v === '__board') { const g = currentGrid(), sc = scrollSpec(), an = animSpec(); if (an) { updShow(s => s.slides.push({ pid: '', code: encodeGrid(new Uint8Array(N)), name: ANIMS[an].name, anim: an })); } else if (sc) { updShow(s => s.slides.push({ pid: '', code: encodeGrid(new Uint8Array(N)), name: sc.text, scroll: sc })); } else { if (!g.some(x => x)) { toast('The board is empty'); return; } updShow(s => s.slides.push({ pid: '', code: encodeGrid(g), name: 'Board snapshot' })); } }
+  else { const it = readLib().find(x => x.id === v); if (!it) return; updShow(s => s.slides.push(Object.assign({ pid: it.id, code: it.code, name: it.name }, it.scroll ? { scroll: it.scroll } : {}, it.anim ? { anim: it.anim } : {}))); }
   click(1.6);
 };
 $('buildSel').onchange = e => updShow(s => { s.build = e.target.value; });
@@ -941,7 +1083,7 @@ let show = null, idleT = 0;
 function wake() { document.body.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => document.body.classList.add('idle'), 3000); }
 function playShow() {
   const sh = getShow(); if (!sh || !sh.slides.length) return;
-  const slides = sh.slides.map(sl => ({ g: slideGrid(sl), name: slideName(sl), scroll: slideScroll(sl) })).filter(x => x.g);
+  const slides = sh.slides.map(sl => ({ g: slideGrid(sl), name: slideName(sl), scroll: slideScroll(sl), anim: slideAnim(sl) })).filter(x => x.g);
   if (!slides.length) { toast('Those pictures could not be read'); return; }
   const before = currentGrid().slice(); stopTicker(); closePanels(); audio();
   show = { sh, slides, i: -1, paused: !sh.auto, before, next: Infinity, built: 0, start: 0 };
@@ -968,6 +1110,13 @@ function goSlide(k) {
   for (let i = 0; i < N; i++) if (grid[i] && (first || grid[i] !== s.g[i])) { dropPeg(i, grid[i], Math.random() * 0.35, 0.7); grid[i] = 0; refreshCell(i); knocked++; }
   if (knocked) { shake = 0.35; for (let k2 = 0; k2 < Math.min(10, knocked / 8); k2++) click(0.6 + Math.random(), Math.random() * 0.5, 0.15); }
   const lead = knocked ? 650 : 150;
+  if (s.anim && ANIMS[s.anim]) {
+    startAnim(s.anim, lead);
+    const t0 = now(); show.start = t0; show.built = t0 + lead; show.next = show.built + Math.max(sh.hold, 8) * 1000;
+    dirty(); updCount();
+    $('plName').textContent = s.name; $('plCount').textContent = 'Slide ' + (k + 1) + ' of ' + slides.length;
+    return;
+  }
   if (s.scroll) {
     const sp = s.scroll.speed || 9;
     startTicker(s.scroll.text, s.scroll.rainbow, s.scroll.colour || 1, sp, lead);
@@ -1199,7 +1348,8 @@ function frame_(t) {
     changed = true;
   }
   if (changed) dirty();
-  if (ticker && !(show && show.paused)) { ticker.acc += dt * (ticker.speed || scrollSpd); let moved = false; while (ticker.acc >= 1) { ticker.acc--; ticker.pos++; if (ticker.pos >= ticker.cols.length) ticker.pos = 0; moved = true; } if (moved) tickerStep(); }
+  if (ticker && ticker.kind === 'anim') { if (!(show && show.paused)) { ticker.t += dt; const f = Math.floor(ticker.t * 15); if (f !== ticker.lastF && ticker.t >= 0) { ticker.lastF = f; animStep(); } } }
+  else if (ticker && !(show && show.paused)) { ticker.acc += dt * (ticker.speed || scrollSpd); let moved = false; while (ticker.acc >= 1) { ticker.acc--; ticker.pos++; if (ticker.pos >= ticker.cols.length) ticker.pos = 0; moved = true; } if (moved) tickerStep(); }
   if (show) tickShow(t);
   stepFalling(dt);
 
@@ -1241,8 +1391,8 @@ setTimeout(() => {
 </script>
 <script>
 // PWA-UPDATE-SYSTEM v2: auto-update, version banner, Check for updates. Do not remove this line.
-const APP_RELEASE='1.2.0-20261214-1';
-const APP_VERSION='1.2.0';
+const APP_RELEASE='1.3.0-20261214-1';
+const APP_VERSION='1.3.0';
 (function(){
   var LATER_KEY = 'glow-pegs-3d-update-later-v2';
   var BC_NAME = 'glow-pegs-3d-update-v2';
