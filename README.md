@@ -10,6 +10,22 @@ A 3D glowing peg light board you play with in the browser. Push translucent pegs
 - On touch: one finger draws, two fingers turn and zoom.
 - Keys: 1–9 colours · P peg · E erase · F fill · I pick colour · M mirror · Ctrl+S save · Ctrl+Z / Ctrl+Y undo and redo · L lights · Space cycles light shows.
 
+## Install and updates
+
+Glow Pegs is an installable web app (PWA-UPDATE-SYSTEM v2). Open the play link and use your browser's "Install" or "Add to Home Screen". It then works offline.
+
+Every time it opens (and every hour while open) it checks `version.json`. When a new release is published, a bar offers **Update now** or **Later**. Saved pictures, shows and the board are kept through updates. **More → Check for updates** checks on demand and shows the current version.
+
+### Publishing a release
+
+After changing the app, bump the version before pushing to `main`:
+
+```bash
+tools/bump-version.sh 1.0.1 "What changed"
+```
+
+This writes the same release ID into `index.html`, `sw.js` and `version.json` and checks they agree. Pushing to `main` publishes it; installed copies offer the update on their next check. If you add a file the app needs, also add it to `SHELL` in `sw.js`.
+
 ## Running locally
 
-It's a single `index.html` file. Open it in a browser, or serve the folder with `python3 -m http.server`. Three.js loads from the jsDelivr CDN.
+Serve the folder with `python3 -m http.server` and open it in a browser (service workers need http, not `file://`). Three.js r147 is included in `vendor/` (MIT licence in `vendor/THREE-LICENSE`), so nothing loads from a CDN.
