@@ -114,9 +114,9 @@ label.ck input{width:20px;height:20px;accent-color:var(--acc)}
 
 <div class="panel" id="pSave">
   <h2>Save this picture</h2>
-  <p>It's kept in this browser, so it'll be here next time you open the board on this device.</p>
   <p id="saveNote" hidden style="color:var(--acc)">Your text is scrolling, so it'll be saved as scrolling text. It scrolls again when you load it or put it in a show.</p>
   <div class="row"><input type="text" id="saveName" maxlength="40" aria-label="Picture name"><button id="bDoSave">Save</button></div>
+  <p id="storeNote" style="margin-top:10px"></p>
   <h2 style="margin-top:16px">My pictures</h2>
   <div class="saved" id="savedList"></div>
 </div>
@@ -145,6 +145,11 @@ label.ck input{width:20px;height:20px;accent-color:var(--acc)}
   <p>Copy your board as text, or paste a code to load one.</p>
   <textarea id="code" aria-label="Board code" spellcheck="false"></textarea>
   <div class="row"><button id="bCopy" style="flex:1">Copy code</button><button id="bLoad" style="flex:1">Load code</button></div>
+  <h2 style="margin-top:16px">Back up pictures and shows</h2>
+  <p id="storeNote2"></p>
+  <p>Copy a backup and keep it in a note or an email. Restoring adds back anything that's missing and never removes what's here.</p>
+  <textarea id="backup" aria-label="Backup text" spellcheck="false" placeholder="Your backup appears here. To restore, paste a backup here."></textarea>
+  <div class="row"><button id="bBackup" style="flex:1">Copy backup</button><button id="bRestore" style="flex:1">Restore backup</button></div>
   <!-- PWA-UPDATE-SYSTEM v2 -->
   <p class="version-line">Version <span id="appVersion"></span> &middot; <span id="updateStatus" role="status"></span> <button id="checkUpdates" hidden>Check for updates</button></p>
   <div class="kbd">Keys: 1–9 colours · Ctrl+S save · P peg · E erase · F fill · I pick colour · M mirror · Ctrl+Z / Ctrl+Y · L lights · Space light show</div>
@@ -774,8 +779,27 @@ for (const [b, p] of Object.entries(panels)) $(b).onclick = e => { e.stopPropaga
 
 // ---------- my pictures (saved in this browser) ----------
 const LIB = 'glowpegs.pictures.v1';
-function readLib() { try { const a = JSON.parse(localStorage.getItem(LIB) || '[]'); return Array.isArray(a) ? a.filter(x => x && typeof x.code === 'string') : []; } catch (e) { return []; } }
-function writeLib(a) { try { localStorage.setItem(LIB, JSON.stringify(a)); return true; } catch (e) { return false; } }
+// Storage: every picture and show is one item {id, t, ...}. A deletion is kept as {id, t, deleted:true}
+// so it can't come back from another copy. Items are kept in this browser (localStorage) and, when the
+// page runs on claude.ai, also in the artifact's database, which survives updates and works on any device.
+// Merging two copies keeps, for each id, whichever is newer. Nothing is ever removed by a merge.
+function rawList(key) { try { const a = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(a) ? a.filter(x => x && typeof x.id === 'string') : []; } catch (e) { return []; } }
+function writeRaw(key, a) { try { localStorage.setItem(key, JSON.stringify(a)); return true; } catch (e) { return false; } }
+function mergeInto(key, items) {
+  const a = rawList(key), byId = new Map(a.map(x => [x.id, x])); let changed = false;
+  for (const it of items) { if (!it || typeof it.id !== 'string') continue; const cur = byId.get(it.id); if (!cur || (it.t || 0) > (cur.t || 0)) { byId.set(it.id, it); changed = true; } }
+  if (changed) writeRaw(key, [...byId.values()]);
+  return changed;
+}
+function putItem(key, item) {
+  item = Object.assign({}, item, { t: Math.max(Date.now(), 1) });
+  const a = rawList(key).filter(x => x.id !== item.id); a.push(item);
+  if (!writeRaw(key, a)) { toast("This browser won't let the page save"); }
+  cloudPut(key, item);
+  return item;
+}
+function delItem(key, id) { putItem(key, { id, deleted: true }); }
+function readLib() { return rawList(LIB).filter(x => !x.deleted && typeof x.code === 'string').sort((a, b) => (b.t || 0) - (a.t || 0)); }
 function nextName() { const a = readLib(); let n = a.length + 1; while (a.some(x => x.name === 'Picture ' + n)) n++; return 'Picture ' + n; }
 function currentGrid() { return ticker ? ticker.backup : grid; }
 function scrollSpec() { return ticker ? Object.assign({}, ticker.spec, { speed: ticker.speed || scrollSpd }) : null; }
@@ -784,11 +808,9 @@ function savePicture() {
   if (!sc && !g.some(v => v)) { toast('Put some pegs in first'); return; }
   const name = ($('saveName').value || '').trim().slice(0, 40) || nextName();
   const enc = encodeGrid(sc ? new Uint8Array(N) : g), a = readLib(), old = a.findIndex(x => x.name === name);
-  const item = { id: old >= 0 ? a[old].id : Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, code: enc, t: Date.now() };
+  const item = { id: old >= 0 ? a[old].id : Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, code: enc };
   if (sc) item.scroll = sc;
-  if (old >= 0) a.splice(old, 1);
-  a.unshift(item);
-  if (!writeLib(a)) { toast("This browser won't let the page save"); return; }
+  putItem(LIB, item);
   toast(old >= 0 ? 'Updated “' + name + '”' : 'Saved “' + name + '”'); click(1.5); click(2, 0.08);
   renderSaved(); renderShows(); $('saveName').value = nextName();
 }
@@ -824,7 +846,7 @@ function renderSaved() {
       const ld = document.createElement('button'); ld.textContent = 'Load'; ld.onclick = () => loadSaved(it);
       const del = document.createElement('button'); del.className = 'del'; del.title = 'Delete'; del.setAttribute('aria-label', 'Delete ' + it.name);
       del.innerHTML = '<svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 15h10l1-15"/></svg>';
-      del.onclick = e => { e.stopPropagation(); if (!del.classList.contains('sure')) { del.classList.add('sure'); del.textContent = 'Sure?'; setTimeout(() => { if (del.isConnected) renderSaved(); }, 2500); return; } writeLib(readLib().filter(x => x.id !== it.id)); renderSaved(); renderShows(); toast('Deleted “' + it.name + '”'); };
+      del.onclick = e => { e.stopPropagation(); if (!del.classList.contains('sure')) { del.classList.add('sure'); del.textContent = 'Sure?'; setTimeout(() => { if (del.isConnected) renderSaved(); }, 2500); return; } delItem(LIB, it.id); renderSaved(); renderShows(); toast('Deleted “' + it.name + '”'); };
       acts.append(ld, del); row.append(cvs, txt, acts); box.append(row);
     }
   }
@@ -848,17 +870,16 @@ $('bLoad').onclick = () => { const g = decode($('code').value); if (!g) { toast(
 $('code').addEventListener('keydown', e => e.stopPropagation());
 // ---------- slideshows ----------
 const SHOWS = 'glowpegs.shows.v1';
-function readShows() { try { const a = JSON.parse(localStorage.getItem(SHOWS) || '[]'); return Array.isArray(a) ? a.filter(x => x && Array.isArray(x.slides)) : []; } catch (e) { return []; } }
-function writeShows(a) { try { localStorage.setItem(SHOWS, JSON.stringify(a)); return true; } catch (e) { toast("This browser won't let the page save"); return false; } }
+function readShows() { return rawList(SHOWS).filter(x => !x.deleted && Array.isArray(x.slides)).sort((a, b) => (a.c || 0) - (b.c || 0)); }
 let curShow = null;
 try { curShow = localStorage.getItem(SHOWS + '.cur'); } catch (e) { }
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 function getShow() { const a = readShows(); return a.find(x => x.id === curShow) || a[0] || null; }
-function updShow(fn) { const a = readShows(), sh = a.find(x => x.id === curShow); if (!sh) return; fn(sh); writeShows(a); renderShows(); }
+function updShow(fn) { const cur = readShows().find(x => x.id === curShow); if (!cur) return; const sh = JSON.parse(JSON.stringify(cur)); fn(sh); putItem(SHOWS, sh); renderShows(); }
 function newShow() {
   const a = readShows(); let n = a.length + 1; while (a.some(x => x.name === 'Show ' + n)) n++;
-  const sh = { id: uid(), name: 'Show ' + n, slides: [], build: 'center', speed: 5, hold: 5, auto: true, loop: true };
-  a.push(sh); if (writeShows(a)) { curShow = sh.id; try { localStorage.setItem(SHOWS + '.cur', curShow); } catch (e) { } renderShows(); }
+  const sh = { id: uid(), c: Date.now(), name: 'Show ' + n, slides: [], build: 'center', speed: 5, hold: 5, auto: true, loop: true };
+  putItem(SHOWS, sh); curShow = sh.id; try { localStorage.setItem(SHOWS + '.cur', curShow); } catch (e) { } renderShows();
 }
 const slideGrid = sl => { const live = readLib().find(x => x.id === sl.pid); return decode(live ? live.code : sl.code); };
 const slideScroll = sl => { const live = readLib().find(x => x.id === sl.pid); return live ? (live.scroll || null) : (sl.scroll || null); };
@@ -899,7 +920,7 @@ $('showName').addEventListener('keydown', e => e.stopPropagation());
 $('bDelShow').onclick = () => {
   const b = $('bDelShow');
   if (!b.classList.contains('sure')) { b.classList.add('sure'); b.textContent = 'Sure?'; b.style.background = 'rgba(255,60,80,.25)'; setTimeout(() => { b.classList.remove('sure'); b.style.background = ''; b.innerHTML = '<svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 15h10l1-15"/></svg>'; }, 2500); return; }
-  const sh = getShow(); writeShows(readShows().filter(x => x.id !== curShow)); curShow = null; renderShows(); if (sh) toast('Deleted “' + sh.name + '”');
+  const sh = getShow(); if (sh) delItem(SHOWS, sh.id); curShow = null; renderShows(); if (sh) toast('Deleted “' + sh.name + '”');
 };
 $('bAddSlide').onclick = () => {
   if (!getShow()) return;
@@ -1001,6 +1022,85 @@ $('plNext').onclick = () => { wake(); stepShow(1); };
 $('plPause').onclick = () => { wake(); togglePause(); };
 $('plExit').onclick = exitShow;
 $('player').addEventListener('pointermove', wake);
+
+// ---------- keeping pictures and shows safe ----------
+// On claude.ai the artifact's database holds a copy that updates can't touch and any device can reach.
+// Elsewhere (GitHub Pages, a local file) this does nothing and the browser copy is used.
+const COLL = { [LIB]: 'pictures', [SHOWS]: 'shows' };
+let cloud = null, cloudOk = false;
+const queue = new Map();
+function cloudPut(key, item) {
+  if (!cloud) return;
+  const path = COLL[key] + '/' + item.id, body = JSON.parse(JSON.stringify(item));
+  const run = async () => {
+    for (let tryN = 0; tryN < 2; tryN++) {
+      try { await cloud.doc(path).set(body); return; }
+      catch (e) { if (e && e.code === 'unavailable' && tryN === 0) { await new Promise(r => setTimeout(r, 800 + Math.random() * 800)); continue; } cloudOk = false; setStoreNote(e && e.code === 'quota_exceeded' ? 'Your claude.ai storage for this board is full. Delete some pictures, and use Back up in More.' : null); return; }
+    }
+  };
+  const p = (queue.get(path) || Promise.resolve()).then(run);
+  queue.set(path, p); p.then(() => { if (queue.get(path) === p) queue.delete(path); });
+}
+function refreshLists() {
+  if ($('pSave').classList.contains('open') || $('pPat').classList.contains('open')) renderSaved();
+  if ($('pShow').classList.contains('open') && document.activeElement !== $('showName')) renderShows();
+}
+function setStoreNote(msg) {
+  const t = msg || (cloudOk ? 'Saved to your claude.ai account. Updates won’t erase it, and it’s there on any device where you open this board.' : 'Saved in this browser only. Use Back up in More to keep a copy somewhere safe.');
+  for (const id of ['storeNote', 'storeNote2']) { const el = $(id); if (el) el.textContent = t; }
+}
+function startCloud() {
+  const cl = window.claude;
+  if (!cl || typeof cl.use !== 'function') return;
+  cl.use('db').then(db => {
+    if (!db) return;
+    cloud = db;
+    for (const key of [LIB, SHOWS]) {
+      let uploaded = false;
+      db.collection(COLL[key]).onSnapshot(snap => {
+        const remote = snap.docs.map(d => d.data()).filter(x => x && typeof x.id === 'string');
+        if (mergeInto(key, remote)) refreshLists();
+        if (!snap.metadata.fromCache) {
+          if (!cloudOk) { cloudOk = true; setStoreNote(); }
+          if (!uploaded) {
+            uploaded = true; // copy up anything only this browser has, or has newer
+            const have = new Map(remote.map(x => [x.id, x.t || 0]));
+            for (const it of rawList(key)) if (!have.has(it.id) || (it.t || 0) > have.get(it.id)) cloudPut(key, it);
+          }
+        }
+      }, () => { cloudOk = false; setStoreNote(); });
+    }
+  }).catch(() => { });
+}
+try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { }); } catch (e) { }
+
+// backup: a text copy of every picture and show, to paste somewhere safe
+function makeBackup() {
+  const data = { v: 1, made: Date.now(), pictures: readLib(), shows: readShows() };
+  return 'GPB1:' + btoa(unescape(encodeURIComponent(JSON.stringify(data))));
+}
+function restoreBackup(text) {
+  let data; text = (text || '').trim();
+  try { if (!text.startsWith('GPB1:')) throw 0; data = JSON.parse(decodeURIComponent(escape(atob(text.slice(5))))); } catch (e) { toast('That backup code does not look right'); return; }
+  let added = 0;
+  for (const [key, list, ok] of [[LIB, data.pictures, x => typeof x.code === 'string'], [SHOWS, data.shows, x => Array.isArray(x.slides)]]) {
+    if (!Array.isArray(list)) continue;
+    const local = new Map(rawList(key).map(x => [x.id, x]));
+    for (const it of list) {
+      if (!it || typeof it.id !== 'string' || !ok(it)) continue;
+      const cur = local.get(it.id);
+      if (cur && !cur.deleted) continue; // keep what's already here
+      putItem(key, Object.assign({}, it, { deleted: undefined })); added++;
+    }
+  }
+  renderSaved(); renderShows();
+  toast(added ? 'Restored ' + added + (added === 1 ? ' item' : ' items') : 'Everything in that backup is already here');
+}
+$('bBackup').onclick = async () => { const s = makeBackup(); $('backup').value = s; try { await navigator.clipboard.writeText(s); toast('Backup copied. Paste it somewhere safe, like a note or an email to yourself.'); } catch (e) { $('backup').select(); toast('Select the backup text and copy it'); } };
+$('bRestore').onclick = () => restoreBackup($('backup').value);
+$('backup').addEventListener('keydown', e => e.stopPropagation());
+setStoreNote();
+startCloud();
 
 // PWA-UPDATE-SYSTEM v2 bridge: lets the update script ask whether this tab holds unsaved in-memory state.
 window.__glowUpdate = { isDirty: () => !!show || !!ticker, save: () => { clearTimeout(saveT); try { localStorage.setItem(KEY, encodeGrid(show ? show.before : currentGrid())); } catch (e) { } } };
@@ -1141,8 +1241,8 @@ setTimeout(() => {
 </script>
 <script>
 // PWA-UPDATE-SYSTEM v2: auto-update, version banner, Check for updates. Do not remove this line.
-const APP_RELEASE='1.1.0-20261214-1';
-const APP_VERSION='1.1.0';
+const APP_RELEASE='1.2.0-20261214-1';
+const APP_VERSION='1.2.0';
 (function(){
   var LATER_KEY = 'glow-pegs-3d-update-later-v2';
   var BC_NAME = 'glow-pegs-3d-update-v2';

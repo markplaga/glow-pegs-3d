@@ -14,7 +14,7 @@ A 3D glowing peg light board you play with in the browser. Push translucent pegs
 
 Glow Pegs is an installable web app (PWA-UPDATE-SYSTEM v2). Open the play link and use your browser's "Install" or "Add to Home Screen". It then works offline.
 
-Every time it opens (and every hour while open) it checks `version.json`. When a new release is published, a bar offers **Update now** or **Later**. Saved pictures, shows and the board are kept through updates. **More → Check for updates** checks on demand and shows the current version.
+Every time it opens (and every hour while open) it checks `version.json`. When a new release is published, a bar offers **Update now** or **Later**. Saved pictures, shows and the board are kept through updates. On the claude.ai play link they are also stored in your claude.ai account; anywhere, More → Back up pictures and shows gives a text copy you can restore from. **More → Check for updates** checks on demand and shows the current version.
 
 ### Publishing a release
 
