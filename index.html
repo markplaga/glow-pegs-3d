@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Glow Pegs 3D</title>
-<meta name="claude:search" content="A 3D glowing peg light board toy: push translucent colored pegs into a backlit black board and watch them glow. Paint, erase, flood fill, mirror, stamp or scroll text, save pictures in the browser, build slideshows that assemble each picture peg by peg, load procedural pictures and run light shows like twinkle, chase and rainbow. Looks like a classic light-up peg art toy in a dark room, rendered in 3D with bloom.">
+<meta name="claude:search" content="A 3D glowing peg light board toy: push translucent colored pegs into a backlit black board and watch them glow. Paint, erase, flood fill, mirror, stamp or scroll text, ask Claude to draw pictures, save pictures in the browser, build slideshows that assemble each picture peg by peg, load procedural pictures and run light shows like twinkle, chase and rainbow. Looks like a classic light-up peg art toy in a dark room, rendered in 3D with bloom.">
 <meta name="theme-color" content="#07060b">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
@@ -88,6 +88,9 @@ label.ck input{width:20px;height:20px;accent-color:var(--acc)}
 #updateNow{background:rgba(255,210,58,.22);border-color:var(--acc)}
 .version-line{color:var(--dim);font-size:14px;margin:14px 0 0;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .version-line #updateStatus:empty{display:none}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chips button{min-height:36px;font-size:13px;font-weight:600;padding:0 10px;border-radius:18px}
+#bAskOpen{border-color:rgba(255,210,58,.5)}
 #loading{position:fixed;inset:0;display:grid;place-items:center;z-index:9;background:#07060b;font-size:22px;font-weight:700;color:var(--dim);transition:opacity .6s}
 #help{position:fixed;left:16px;top:96px;color:var(--dim);font-size:14px;max-width:300px;z-index:1;pointer-events:none}
 @media(max-width:700px){#help{display:none}.sep{display:none}#dock{gap:8px;padding:8px 6px;border-radius:18px}#swatches{gap:4px;flex-wrap:nowrap;width:100%;justify-content:space-between;padding:0 4px}.sw{width:32px;height:32px;min-width:32px;min-height:32px}.sw small{display:none}.bar{display:flex;gap:6px;overflow-x:auto;width:100%;padding:2px 2px 4px;scrollbar-width:none}.bar .grp{flex-wrap:nowrap;flex:none}.bar button,.bar select{flex:none}button{padding:0 10px}.lbl{display:none}.panel{top:64px;max-height:calc(100% - 200px)}}
@@ -106,11 +109,31 @@ label.ck input{width:20px;height:20px;accent-color:var(--acc)}
   <div><h1>Glow Pegs 3D</h1><div id="count">0 pegs</div></div>
   <div class="sp"></div>
   <button id="bStop" hidden title="Stop"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg><span class="lbl" id="stopLbl">Stop scrolling</span></button>
+  <button id="bAskOpen" hidden title="Ask Claude to draw a picture"><svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg><span class="lbl">Ask Claude</span></button>
   <button id="bShow" title="Slideshows"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M10 8l5 2.5-5 2.5z"/><path d="M8 21h8M12 17v4"/></svg><span class="lbl">Shows</span></button>
   <button id="bPat" title="Pictures and text"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg><span class="lbl">Pictures</span></button>
   <button id="bMore" title="Save, load and settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span class="lbl">More</span></button>
 </div>
 <div id="help">Click or drag to push pegs in. Right‑drag to turn the board, scroll to zoom. On touch: one finger draws, two fingers turn and zoom.</div>
+
+<div class="panel" id="pAsk">
+  <h2>Ask Claude to draw</h2>
+  <p>Describe a picture. Claude writes a short drawing program of shapes and text, then the pegs go in. It uses your own Claude account.</p>
+  <textarea id="askTxt" maxlength="600" aria-label="What should Claude draw?" placeholder="A purple cat sitting on a crescent moon, with stars around it" style="min-height:76px;font-family:inherit;font-size:16px"></textarea>
+  <div class="chips" id="askChips"></div>
+  <div class="row"><button class="big" id="bAsk" style="margin-top:6px">Draw it</button><button id="bAskStop" hidden style="margin-top:6px">Stop</button></div>
+  <p id="askStatus" role="status" aria-live="polite"></p>
+  <div id="askMore" hidden>
+    <h2 style="margin-top:12px;font-size:17px">Change it</h2>
+    <div class="row"><input type="text" id="askChange" maxlength="300" aria-label="What to change" placeholder="Make the moon bigger and add a shooting star"><button id="bChange">Change</button></div>
+  </div>
+  <details id="progBox" style="margin-top:14px">
+    <summary style="cursor:pointer;font-weight:700">The drawing program</summary>
+    <p>Edit it and press Run to redraw. x goes from &minus;20 (left) to 20, y from &minus;12 (bottom) to 12. Shapes: circle, ellipse, rect, line, polygon, text, dots. Colours: red, orange, yellow, green, cyan, blue, violet, pink, white, or none to clear holes. Later shapes paint over earlier ones.</p>
+    <textarea id="prog" spellcheck="false" aria-label="Drawing program" style="min-height:180px"></textarea>
+    <div class="row"><button id="bRun" style="flex:1">Run</button><button id="bProgCopy" style="flex:1">Copy</button></div>
+  </details>
+</div>
 
 <div class="panel" id="pSave">
   <h2>Save this picture</h2>
@@ -909,7 +932,7 @@ $('power').onclick = () => setPower(!power);
 let fx = 'steady';
 $('fx').onchange = e => { fx = e.target.value; };
 $('bView').onclick = () => fitView(true);
-const panels = { bPat: $('pPat'), bMore: $('pMore'), bSave: $('pSave'), bShow: $('pShow') };
+const panels = { bPat: $('pPat'), bMore: $('pMore'), bSave: $('pSave'), bShow: $('pShow'), bAskOpen: $('pAsk') };
 function closePanels() { for (const p of Object.values(panels)) p.classList.remove('open'); }
 for (const [b, p] of Object.entries(panels)) $(b).onclick = e => { e.stopPropagation(); const o = !p.classList.contains('open'); closePanels(); p.classList.toggle('open', o); if (o && b === 'bMore') $('code').value = encode(); if (o) renderSaved(); if (o && b === 'bShow') renderShows(); if (o && b === 'bSave') { $('saveName').value = ticker ? ticker.spec.text : nextName(); $('saveNote').hidden = !ticker; $('saveNote').textContent = ticker && ticker.kind === 'anim' ? 'An animation is playing, so it\u2019ll be saved as that animation. It plays again when you load it or put it in a show.' : 'Your text is scrolling, so it\u2019ll be saved as scrolling text. It scrolls again when you load it or put it in a show.'; $('saveName').select(); } };
 
@@ -993,7 +1016,7 @@ function renderSaved() {
 function loadSaved(it) { const g = decode(it.code); if (!g) { toast('That picture could not be read'); return; } stopTicker(); if (it.anim && ANIMS[it.anim]) { startAnim(it.anim); toast('Playing “' + it.name + '”'); return; } if (it.scroll) { scrollSpd = it.scroll.speed || scrollSpd; $('scrollSpd').value = scrollSpd; startTicker(it.scroll.text, it.scroll.rainbow, it.scroll.colour || colour, it.scroll.speed); toast('Loaded “' + it.name + '”'); return; } snapshot(); restore(g, true); closePanels(); toast('Loaded “' + it.name + '”'); }
 $('bDoSave').onclick = savePicture;
 $('saveName').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') savePicture(); });
-for (const id of ['pSave', 'pPat', 'pMore', 'pShow']) $(id).addEventListener('pointerdown', e => e.stopPropagation());
+for (const id of ['pSave', 'pPat', 'pMore', 'pShow', 'pAsk']) $(id).addEventListener('pointerdown', e => e.stopPropagation());
 $('pats').innerHTML = pictures.map((p, k) => `<button data-k="${k}"><i style="--g:${p.g}"></i>${p.name}</button>`).join('');
 $('anims').innerHTML = Object.entries(ANIMS).map(([k, v]) => `<button data-a="${k}"><i style="--g:${v.g}"></i>${v.name}</button>`).join('');
 $('anims').addEventListener('click', e => { const b = e.target.closest('button'); if (b) startAnim(b.dataset.a); });
@@ -1251,6 +1274,131 @@ $('backup').addEventListener('keydown', e => e.stopPropagation());
 setStoreNote();
 startCloud();
 
+// ---------- Ask Claude to draw ----------
+// Claude answers with a small drawing program (JSON); the page checks it and runs it on the board.
+const COLOR_NAMES = { red: C.r, orange: C.o, yellow: C.y, green: C.g, cyan: C.c, blue: C.b, violet: C.v, purple: C.v, pink: C.p, white: C.w, none: 0, black: 0, empty: 0 };
+const num = (v, d = 0) => { v = Number(v); return Number.isFinite(v) ? Math.max(-60, Math.min(60, v)) : d; };
+function segDist(px, py, x1, y1, x2, y2) { const dx = x2 - x1, dy = y2 - y1, L = dx * dx + dy * dy; let u = L ? ((px - x1) * dx + (py - y1) * dy) / L : 0; u = Math.max(0, Math.min(1, u)); return Math.hypot(px - x1 - u * dx, py - y1 - u * dy); }
+function inPoly(x, y, pts) { let ins = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, yi] = pts[i], [xj, yj] = pts[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) ins = !ins; } return ins; }
+function runProgram(prog) {
+  const out = new Uint8Array(N);
+  const cmds = Array.isArray(prog) ? prog : (prog && Array.isArray(prog.commands) ? prog.commands : null);
+  if (!cmds) throw new Error('The program needs a "commands" list.');
+  let used = 0;
+  for (const c of cmds.slice(0, 400)) {
+    if (!c || typeof c !== 'object') continue;
+    const op = String(c.op || '').toLowerCase(), colName = String(c.color || c.colour || 'white').toLowerCase();
+    const rainbow = colName === 'rainbow';
+    const col = rainbow ? 1 : (colName in COLOR_NAMES ? COLOR_NAMES[colName] : C.w);
+    const fill = c.fill !== false, w = Math.max(.3, Math.min(6, num(c.width, 1))) * .55;
+    let test = null;
+    if (op === 'circle') { const x = num(c.x), y = num(c.y), r = Math.abs(num(c.r, 3)); test = (px, py) => { const d = Math.hypot(px - x, py - y); return fill ? d <= r : Math.abs(d - r) <= w; }; }
+    else if (op === 'ellipse') { const x = num(c.x), y = num(c.y), rx = Math.abs(num(c.rx, 4)) || .1, ry = Math.abs(num(c.ry, 2)) || .1; test = (px, py) => { const d = Math.hypot((px - x) / rx, (py - y) / ry); return fill ? d <= 1 : Math.abs(d - 1) * Math.min(rx, ry) <= w; }; }
+    else if (op === 'rect') { const x1 = Math.min(num(c.x1), num(c.x2)), x2 = Math.max(num(c.x1), num(c.x2)), y1 = Math.min(num(c.y1), num(c.y2)), y2 = Math.max(num(c.y1), num(c.y2)); test = (px, py) => { const inside = px >= x1 - .3 && px <= x2 + .3 && py >= y1 - .3 && py <= y2 + .3; return fill ? inside : inside && Math.min(px - x1, x2 - px, py - y1, y2 - py) <= w; }; }
+    else if (op === 'line') { const a = [num(c.x1), num(c.y1), num(c.x2), num(c.y2)]; test = (px, py) => segDist(px, py, ...a) <= w; }
+    else if (op === 'polygon' || op === 'polyline') {
+      const pts = (Array.isArray(c.points) ? c.points : []).slice(0, 200).map(p => [num(p && p[0]), num(p && p[1])]); if (pts.length < 2) continue;
+      const closed = op === 'polygon';
+      test = (px, py) => { if (closed && fill && pts.length > 2 && inPoly(px, py, pts)) return true; for (let i = 0; i < pts.length - (closed ? 0 : 1); i++) { const p1 = pts[i], p2 = pts[(i + 1) % pts.length]; if (segDist(px, py, p1[0], p1[1], p2[0], p2[1]) <= w) return true; } return false; };
+    }
+    else if (op === 'dots') { for (const p of (Array.isArray(c.points) ? c.points : []).slice(0, 600)) { const r = Math.round((ROWS - 1) / 2 - num(p && p[1]) / RH), cc = Math.round(num(p && p[0]) + (COLS - 1) / 2 - (r & 1 ? .5 : 0)), i = idx(r, cc); if (i >= 0) { out[i] = rainbow ? 1 + (i % 9) : col; used++; } } continue; }
+    else if (op === 'text') {
+      const str = String(c.text || '').toUpperCase().replace(/♥|❤/g, '<').slice(0, 12), wpx = str.length * 6 - 1;
+      const rC = Math.round((ROWS - 1) / 2 - num(c.y) / RH) - 3, c0 = Math.round(num(c.x) + (COLS - 1) / 2) - Math.floor(wpx / 2); let n = 0;
+      [...str].forEach((ch, k) => { const g = FONT[ch] || FONT['?'], cl = rainbow ? (n % 9) + 1 : col; if (ch !== ' ') n++; for (let x = 0; x < 5; x++) for (let y = 0; y < 7; y++) if (g[x] >> y & 1) { const i = idx(rC + y, c0 + k * 6 + x); if (i >= 0) { out[i] = cl; used++; } } });
+      continue;
+    }
+    if (!test) continue;
+    for (let i = 0; i < N; i++) if (valid[i] && test(cx[i], cy[i])) { out[i] = rainbow ? [C.r, C.o, C.y, C.g, C.c, C.b, C.v, C.p][Math.floor(((cx[i] + 20) / 40) * 8) & 7] : col; used++; }
+  }
+  if (!used) throw new Error('The program did not draw anything on the board.');
+  return out;
+}
+function showPicture(g) {
+  stopTicker(); snapshot();
+  const order = [];
+  for (let i = 0; i < N; i++) if (valid[i] && grid[i] !== g[i]) { if (grid[i] && !g[i]) dropPeg(i, grid[i], Math.random() * .25, .5); order.push([i, Math.hypot(cx[i], cy[i])]); }
+  order.sort((a, b) => a[1] - b[1]); let k = 0;
+  for (const [i, d] of order) { grid[i] = g[i]; refreshCell(i); if (g[i]) { const delay = d * 45 + Math.random() * 60; anim.set(i, { t0: now() + delay }); if (k++ % 9 === 0) click(pitchOf(g[i]), delay / 1000, .14); } }
+  dirty(); updCount(); save();
+}
+const ASK_RULES = `You draw pictures for a glowing peg light board: a black board with holes in staggered rows, about 41 holes across and 29 rows down. Each hole can hold one glowing peg of one colour or stay dark.
+
+Answer with ONLY a JSON object, no other text:
+{"name": "short title for the picture", "note": "one short friendly sentence for the person, or empty", "commands": [ ... ]}
+
+Coordinates: x from -20 (left edge) to 20 (right edge), y from -12 (bottom) to 12 (top). One unit is one hole. The centre is 0,0.
+Colours: red, orange, yellow, green, cyan, blue, violet, pink, white, rainbow, or none (none empties holes, to cut out shapes).
+Commands are drawn in order; later ones paint over earlier ones. Shapes are filled unless "fill": false (then only the outline is drawn; "width" sets outline thickness, default 1).
+- {"op":"circle","x":0,"y":0,"r":5,"color":"yellow"}
+- {"op":"ellipse","x":0,"y":0,"rx":8,"ry":4,"color":"blue"}
+- {"op":"rect","x1":-5,"y1":-3,"x2":5,"y2":3,"color":"red"}
+- {"op":"line","x1":-10,"y1":0,"x2":10,"y2":5,"color":"white","width":1}
+- {"op":"polygon","points":[[0,8],[-6,-4],[6,-4]],"color":"green"}
+- {"op":"polyline","points":[[-8,0],[-4,3],[0,0]],"color":"pink"} (an unfilled path)
+- {"op":"text","text":"HI","x":0,"y":0,"color":"rainbow"} (5x7 letters, 6 holes per letter, at most 6 letters fit across; A-Z, 0-9, ! ? . - and < for a heart)
+- {"op":"dots","points":[[3,4],[-7,9]],"color":"white"} (single pegs, e.g. stars, eyes, sparkles)
+
+How to make it look good:
+- The board is small, so use bold, simple, chunky shapes. Details smaller than 2 holes vanish.
+- Fill the main subject large and near the centre. Give it an outline or contrasting edge so it reads.
+- Use the dark board as the background unless the person asks for a sky, sea or ground. Use none to cut out eyes, windows or gaps.
+- Use 8 to 60 commands.
+- Draw only original designs. If the person names a well-known cartoon, film, game or brand character, or a logo, do not copy it: draw an original character of the same general kind instead (for example an original friendly mouse) and say so kindly in the note.
+- If the request is not something to draw, or is not suitable for a family toy, draw something cheerful instead and explain in the note.`;
+let askCtl = null, lastProg = null, lastAsk = '';
+function setAskBusy(b) { $('bAsk').disabled = b; $('bChange').disabled = b; $('bAskStop').hidden = !b; $('bAsk').style.opacity = b ? .5 : 1; }
+function askMsg(e) {
+  const c = e && e.code;
+  if (c === 'not_granted' || c === 'sampling_disabled' || c === 'not_declared' || c === 'capability_disabled' || c === 'capability_removed') { $('bAskOpen').hidden = true; return 'Claude isn’t available here, so this feature is switched off.'; }
+  if (c === 'rate_limited') return e.reason === 'usage_limit' ? 'You’ve reached your Claude usage limit for now. Try again later.' : 'Claude is busy. Wait a moment, then try again.';
+  if (c === 'session_expired') return 'Please sign in to Claude again, then try again.';
+  if (c === 'refused') return 'Claude didn’t draw that one. Try describing something else.';
+  if (c === 'invalid_json' || c === 'empty_completion') return 'Claude’s drawing came back garbled. Press Draw it to try again.';
+  if (c === 'prompt_too_large') return 'That description is too long. Try a shorter one.';
+  return 'Something went wrong reaching Claude. Try again.';
+}
+async function askClaude(change) {
+  const sample = await window.claude.use('sample'); if (!sample) { $('bAskOpen').hidden = true; return; }
+  const want = change ? $('askChange').value.trim() : $('askTxt').value.trim();
+  if (!want) { $(change ? 'askChange' : 'askTxt').focus(); return; }
+  let input = ASK_RULES + '\n\nThe person asks for: ' + want;
+  if (change && lastProg) input = ASK_RULES + '\n\nThe person first asked for: ' + lastAsk + '\n\nYou drew this program:\n' + JSON.stringify(lastProg) + '\n\nNow they want this change: ' + want + '\n\nReply with the complete new program.';
+  askCtl = new AbortController(); setAskBusy(true);
+  $('askStatus').textContent = change ? 'Claude is changing the picture…' : 'Claude is drawing… this can take up to a minute.';
+  try {
+    const res = await sample.json(input, { signal: askCtl.signal, cache: false });
+    const g = runProgram(res);
+    lastProg = { name: String(res.name || '').slice(0, 40), commands: res.commands };
+    if (!change) lastAsk = want;
+    $('prog').value = JSON.stringify(lastProg, null, 1);
+    showPicture(g);
+    const note = typeof res.note === 'string' ? res.note.slice(0, 300) : '';
+    $('askStatus').textContent = (lastProg.name ? '“' + lastProg.name + '” is on the board. ' : 'Done. ') + (note ? note + ' ' : '') + 'Press Save to keep it.';
+    $('askMore').hidden = false; $('askChange').value = '';
+    if (lastProg.name) $('saveName').value = lastProg.name;
+  } catch (e) {
+    if (e && e.code === 'cancelled') $('askStatus').textContent = 'Stopped.';
+    else if (e instanceof Error) $('askStatus').textContent = 'Claude’s program didn’t work: ' + e.message + ' Press Draw it to try again.';
+    else $('askStatus').textContent = askMsg(e);
+  } finally { setAskBusy(false); askCtl = null; }
+}
+$('askChips').innerHTML = ['A purple cat on a crescent moon', 'A sailboat at sunset', 'A birthday cake with candles', 'A friendly robot waving', 'A hot air balloon over hills', 'A fish in a bubbly sea']
+  .map(t => `<button data-t="${t}">${t}</button>`).join('');
+$('askChips').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { $('askTxt').value = b.dataset.t; } });
+$('bAsk').onclick = () => askClaude(false);
+$('bChange').onclick = () => askClaude(true);
+$('bAskStop').onclick = () => { if (askCtl) askCtl.abort(); };
+for (const id of ['askTxt', 'askChange', 'prog']) $(id).addEventListener('keydown', e => { e.stopPropagation(); if (id === 'askChange' && e.key === 'Enter') askClaude(true); });
+$('bRun').onclick = () => {
+  let prog; try { prog = JSON.parse($('prog').value); } catch (e) { toast('The program isn’t valid JSON. Check the brackets and quotes.'); return; }
+  try { const g = runProgram(prog); lastProg = prog; showPicture(g); toast('Program ran'); } catch (e) { toast(e.message); }
+};
+$('bProgCopy').onclick = async () => { try { await navigator.clipboard.writeText($('prog').value); toast('Program copied'); } catch (e) { $('prog').select(); toast('Select the program and copy it'); } };
+// Show the button only where Claude can be asked (the claude.ai play link).
+if (window.claude && typeof window.claude.use === 'function') window.claude.use('sample').then(sm => { if (sm) $('bAskOpen').hidden = false; }).catch(() => { });
+
+
 // PWA-UPDATE-SYSTEM v2 bridge: lets the update script ask whether this tab holds unsaved in-memory state.
 window.__glowUpdate = { isDirty: () => !!show || !!ticker, save: () => { clearTimeout(saveT); try { localStorage.setItem(KEY, encodeGrid(show ? show.before : currentGrid())); } catch (e) { } } };
 let toastT = 0;
@@ -1391,8 +1539,8 @@ setTimeout(() => {
 </script>
 <script>
 // PWA-UPDATE-SYSTEM v2: auto-update, version banner, Check for updates. Do not remove this line.
-const APP_RELEASE='1.3.0-20261214-1';
-const APP_VERSION='1.3.0';
+const APP_RELEASE='1.4.0-20261214-1';
+const APP_VERSION='1.4.0';
 (function(){
   var LATER_KEY = 'glow-pegs-3d-update-later-v2';
   var BC_NAME = 'glow-pegs-3d-update-v2';

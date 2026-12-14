@@ -29,3 +29,7 @@ This writes the same release ID into `index.html`, `sw.js` and `version.json` an
 ## Running locally
 
 Serve the folder with `python3 -m http.server` and open it in a browser (service workers need http, not `file://`). Three.js r147 is included in `vendor/` (MIT licence in `vendor/THREE-LICENSE`), so nothing loads from a CDN.
+
+## Ask Claude to draw
+
+On the claude.ai play link, the **Ask Claude** button lets anyone with a Claude account describe a picture. Claude writes a small drawing program (circles, rectangles, lines, polygons, text and dots on the board's −20..20 × −12..12 grid), and the board builds it peg by peg. You can ask for changes, edit the program by hand under "The drawing program", and save the result like any other picture. It uses the viewer's own Claude account. The button is hidden on GitHub Pages, where Claude isn't available.
