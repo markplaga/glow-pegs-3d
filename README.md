@@ -1,6 +1,6 @@
 # Glow Pegs 3D
 
-A 3D glowing peg light board you play with in the browser. Push translucent pegs into a backlit board, draw with mirror and fill tools, stamp or scroll text, save your pictures in the browser, load pictures and run light shows.
+A 3D glowing peg light board you play with in the browser. Push translucent pegs into a backlit board, draw with mirror and fill tools, stamp or scroll text, save your pictures in the browser, play them as slideshows that build each picture peg by peg, load pictures and run light shows.
 
 **Play:** https://markplaga.github.io/glow-pegs-3d/
 
