@@ -115,6 +115,7 @@ label.ck input{width:20px;height:20px;accent-color:var(--acc)}
 <div class="panel" id="pSave">
   <h2>Save this picture</h2>
   <p>It's kept in this browser, so it'll be here next time you open the board on this device.</p>
+  <p id="saveNote" hidden style="color:var(--acc)">Your text is scrolling, so it'll be saved as scrolling text. It scrolls again when you load it or put it in a show.</p>
   <div class="row"><input type="text" id="saveName" maxlength="40" aria-label="Picture name"><button id="bDoSave">Save</button></div>
   <h2 style="margin-top:16px">My pictures</h2>
   <div class="saved" id="savedList"></div>
@@ -696,20 +697,21 @@ function stampText(str, rainbow) {
 
 // ---------- scrolling text ----------
 let ticker = null;
-function startTicker(str, rainbow) {
+function startTicker(str, rainbow, col0 = colour, speed = null, delayMs = 0) {
   stopTicker();
+  const text = (str || '').trim().slice(0, 60);
   str = str.toUpperCase().replace(/♥|❤/g, '<').replace(/\s+/g, ' ').trim(); if (!str) return;
   const cols = []; let n = 0;
   for (const ch of str) {
-    const g = FONT[ch] || FONT['?'], col = rainbow ? (n % 9) + 1 : colour;
+    const g = FONT[ch] || FONT['?'], col = rainbow ? (n % 9) + 1 : col0;
     if (ch !== ' ') n++;
     for (const b of g) cols.push({ b, col });
     cols.push({ b: 0, col });
   }
-  for (let k = 0; k < 10; k++) cols.push({ b: 0, col: colour });
+  for (let k = 0; k < 10; k++) cols.push({ b: 0, col: col0 });
   const r0 = Math.floor((ROWS - 7) / 2), backup = grid.slice();
   for (let i = 0; i < N; i++) if (grid[i]) { dropPeg(i, grid[i], Math.random() * 0.3, 0.4); grid[i] = 0; refreshCell(i); }
-  ticker = { cols, r0, backup, pos: -COLS, acc: 0 };
+  ticker = { cols, r0, backup, pos: -COLS, acc: -delayMs / 1000 * (speed || scrollSpd), speed, spec: { text, rainbow: !!rainbow, colour: col0, speed: speed || scrollSpd } };
   tickerStep();
   $('bStop').hidden = false; closePanels(); click(1.2);
 }
@@ -768,7 +770,7 @@ $('fx').onchange = e => { fx = e.target.value; };
 $('bView').onclick = () => fitView(true);
 const panels = { bPat: $('pPat'), bMore: $('pMore'), bSave: $('pSave'), bShow: $('pShow') };
 function closePanels() { for (const p of Object.values(panels)) p.classList.remove('open'); }
-for (const [b, p] of Object.entries(panels)) $(b).onclick = e => { e.stopPropagation(); const o = !p.classList.contains('open'); closePanels(); p.classList.toggle('open', o); if (o && b === 'bMore') $('code').value = encode(); if (o) renderSaved(); if (o && b === 'bShow') renderShows(); if (o && b === 'bSave') { $('saveName').value = nextName(); $('saveName').select(); } };
+for (const [b, p] of Object.entries(panels)) $(b).onclick = e => { e.stopPropagation(); const o = !p.classList.contains('open'); closePanels(); p.classList.toggle('open', o); if (o && b === 'bMore') $('code').value = encode(); if (o) renderSaved(); if (o && b === 'bShow') renderShows(); if (o && b === 'bSave') { $('saveName').value = ticker ? ticker.spec.text : nextName(); $('saveNote').hidden = !ticker; $('saveName').select(); } };
 
 // ---------- my pictures (saved in this browser) ----------
 const LIB = 'glowpegs.pictures.v1';
@@ -776,21 +778,34 @@ function readLib() { try { const a = JSON.parse(localStorage.getItem(LIB) || '[]
 function writeLib(a) { try { localStorage.setItem(LIB, JSON.stringify(a)); return true; } catch (e) { return false; } }
 function nextName() { const a = readLib(); let n = a.length + 1; while (a.some(x => x.name === 'Picture ' + n)) n++; return 'Picture ' + n; }
 function currentGrid() { return ticker ? ticker.backup : grid; }
+function scrollSpec() { return ticker ? Object.assign({}, ticker.spec, { speed: ticker.speed || scrollSpd }) : null; }
 function savePicture() {
-  const g = currentGrid();
-  if (!g.some(v => v)) { toast('Put some pegs in first'); return; }
+  const g = currentGrid(), sc = scrollSpec();
+  if (!sc && !g.some(v => v)) { toast('Put some pegs in first'); return; }
   const name = ($('saveName').value || '').trim().slice(0, 40) || nextName();
-  const enc = encodeGrid(g), a = readLib(), old = a.findIndex(x => x.name === name);
+  const enc = encodeGrid(sc ? new Uint8Array(N) : g), a = readLib(), old = a.findIndex(x => x.name === name);
   const item = { id: old >= 0 ? a[old].id : Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, code: enc, t: Date.now() };
+  if (sc) item.scroll = sc;
   if (old >= 0) a.splice(old, 1);
   a.unshift(item);
   if (!writeLib(a)) { toast("This browser won't let the page save"); return; }
   toast(old >= 0 ? 'Updated “' + name + '”' : 'Saved “' + name + '”'); click(1.5); click(2, 0.08);
   renderSaved(); renderShows(); $('saveName').value = nextName();
 }
-function drawThumb(cvs, g) {
+function drawThumb(cvs, g, sc) {
   const ctx = cvs.getContext('2d'), w = cvs.width = 168, h = cvs.height = 120;
   ctx.fillStyle = '#060507'; ctx.fillRect(0, 0, w, h);
+  if (sc) {
+    const str = sc.text.toUpperCase().replace(/♥|❤/g, '<'), d = 4.6; let x = 8, n = 0;
+    for (const ch of str) {
+      const gl = FONT[ch] || FONT['?'], col = sc.rainbow ? PAL[n % 9][1] : PAL[(sc.colour || 1) - 1][1]; if (ch !== ' ') n++;
+      for (let c = 0; c < 5; c++) { for (let y = 0; y < 7; y++) if (gl[c] >> y & 1) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x + c * d, 44 + y * d, d * 0.42, 0, 7); ctx.fill(); } }
+      x += 6 * d; if (x > w) break;
+    }
+    ctx.fillStyle = '#ffd23a'; ctx.beginPath(); ctx.moveTo(w - 30, h - 22); ctx.lineTo(w - 12, h - 14); ctx.lineTo(w - 30, h - 6); ctx.fill();
+    ctx.fillRect(w - 46, h - 16, 18, 4);
+    return;
+  }
   const sx = w / (W + 2), sy = h / (H + 2);
   for (let i = 0; i < N; i++) if (g[i]) { ctx.fillStyle = PAL[g[i] - 1][1]; ctx.beginPath(); ctx.arc((cx[i] + W / 2 + 1) * sx, (H / 2 - cy[i] + 1) * sy, Math.min(sx, sy) * 0.55, 0, 7); ctx.fill(); }
 }
@@ -802,9 +817,9 @@ function renderSaved() {
     for (const it of a) {
       const g = decode(it.code); if (!g) continue;
       const row = document.createElement('div'); row.className = 'it';
-      const cvs = document.createElement('canvas'); drawThumb(cvs, g); cvs.title = 'Load'; cvs.onclick = () => loadSaved(it);
+      const cvs = document.createElement('canvas'); drawThumb(cvs, g, it.scroll); cvs.title = 'Load'; cvs.onclick = () => loadSaved(it);
       const txt = document.createElement('div'); const b = document.createElement('b'); b.textContent = it.name; const sm = document.createElement('small');
-      sm.textContent = new Date(it.t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); txt.append(b, sm);
+      sm.textContent = (it.scroll ? 'Scrolling text · ' : '') + new Date(it.t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); txt.append(b, sm);
       const acts = document.createElement('div'); acts.className = 'acts';
       const ld = document.createElement('button'); ld.textContent = 'Load'; ld.onclick = () => loadSaved(it);
       const del = document.createElement('button'); del.className = 'del'; del.title = 'Delete'; del.setAttribute('aria-label', 'Delete ' + it.name);
@@ -814,7 +829,7 @@ function renderSaved() {
     }
   }
 }
-function loadSaved(it) { const g = decode(it.code); if (!g) { toast('That picture could not be read'); return; } stopTicker(); snapshot(); restore(g, true); closePanels(); toast('Loaded “' + it.name + '”'); }
+function loadSaved(it) { const g = decode(it.code); if (!g) { toast('That picture could not be read'); return; } stopTicker(); if (it.scroll) { scrollSpd = it.scroll.speed || scrollSpd; $('scrollSpd').value = scrollSpd; startTicker(it.scroll.text, it.scroll.rainbow, it.scroll.colour || colour, it.scroll.speed); toast('Loaded “' + it.name + '”'); return; } snapshot(); restore(g, true); closePanels(); toast('Loaded “' + it.name + '”'); }
 $('bDoSave').onclick = savePicture;
 $('saveName').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') savePicture(); });
 for (const id of ['pSave', 'pPat', 'pMore', 'pShow']) $(id).addEventListener('pointerdown', e => e.stopPropagation());
@@ -846,6 +861,7 @@ function newShow() {
   a.push(sh); if (writeShows(a)) { curShow = sh.id; try { localStorage.setItem(SHOWS + '.cur', curShow); } catch (e) { } renderShows(); }
 }
 const slideGrid = sl => { const live = readLib().find(x => x.id === sl.pid); return decode(live ? live.code : sl.code); };
+const slideScroll = sl => { const live = readLib().find(x => x.id === sl.pid); return live ? (live.scroll || null) : (sl.scroll || null); };
 const slideName = sl => { const live = readLib().find(x => x.id === sl.pid); return live ? live.name : sl.name; };
 function renderShows() {
   const a = readShows(), sh = getShow();
@@ -862,7 +878,7 @@ function renderShows() {
   sh.slides.forEach((sl, k) => {
     const row = document.createElement('div'); row.className = 'it';
     const n = document.createElement('span'); n.className = 'n'; n.textContent = k + 1;
-    const cvs = document.createElement('canvas'); const g = slideGrid(sl); if (g) drawThumb(cvs, g);
+    const cvs = document.createElement('canvas'); const g = slideGrid(sl); if (g) drawThumb(cvs, g, slideScroll(sl));
     const b = document.createElement('b'); b.textContent = slideName(sl);
     const acts = document.createElement('div'); acts.className = 'acts';
     const mk = (label, title, fn, dis) => { const bt = document.createElement('button'); bt.textContent = label; bt.title = title; bt.setAttribute('aria-label', title); bt.disabled = dis; if (dis) bt.style.opacity = .35; bt.onclick = fn; acts.append(bt); };
@@ -888,8 +904,8 @@ $('bDelShow').onclick = () => {
 $('bAddSlide').onclick = () => {
   if (!getShow()) return;
   const v = $('addPic').value;
-  if (v === '__board') { const g = currentGrid(); if (!g.some(x => x)) { toast('The board is empty'); return; } updShow(s => s.slides.push({ pid: '', code: encodeGrid(g), name: 'Board snapshot' })); }
-  else { const it = readLib().find(x => x.id === v); if (!it) return; updShow(s => s.slides.push({ pid: it.id, code: it.code, name: it.name })); }
+  if (v === '__board') { const g = currentGrid(), sc = scrollSpec(); if (sc) { updShow(s => s.slides.push({ pid: '', code: encodeGrid(new Uint8Array(N)), name: sc.text, scroll: sc })); } else { if (!g.some(x => x)) { toast('The board is empty'); return; } updShow(s => s.slides.push({ pid: '', code: encodeGrid(g), name: 'Board snapshot' })); } }
+  else { const it = readLib().find(x => x.id === v); if (!it) return; updShow(s => s.slides.push(Object.assign({ pid: it.id, code: it.code, name: it.name }, it.scroll ? { scroll: it.scroll } : {}))); }
   click(1.6);
 };
 $('buildSel').onchange = e => updShow(s => { s.build = e.target.value; });
@@ -904,10 +920,10 @@ let show = null, idleT = 0;
 function wake() { document.body.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => document.body.classList.add('idle'), 3000); }
 function playShow() {
   const sh = getShow(); if (!sh || !sh.slides.length) return;
-  const slides = sh.slides.map(sl => ({ g: slideGrid(sl), name: slideName(sl) })).filter(x => x.g);
+  const slides = sh.slides.map(sl => ({ g: slideGrid(sl), name: slideName(sl), scroll: slideScroll(sl) })).filter(x => x.g);
   if (!slides.length) { toast('Those pictures could not be read'); return; }
-  stopTicker(); closePanels(); audio();
-  show = { sh, slides, i: -1, paused: !sh.auto, before: grid.slice(), next: Infinity, built: 0, start: 0 };
+  const before = currentGrid().slice(); stopTicker(); closePanels(); audio();
+  show = { sh, slides, i: -1, paused: !sh.auto, before, next: Infinity, built: 0, start: 0 };
   document.body.classList.add('playing'); $('player').hidden = false; wake();
   setPauseIcon(); stepShow(1);
 }
@@ -925,11 +941,21 @@ function buildOrder(cells, style) {
 function goSlide(k) {
   const { slides, sh } = show, s = slides[k];
   const first = show.i < 0; show.i = k;
+  if (ticker) { ticker = null; $('bStop').hidden = true; } // the scrolling pegs get knocked off below
   // knock out pegs that don't belong on the new picture (all of them for the first slide)
   let knocked = 0;
   for (let i = 0; i < N; i++) if (grid[i] && (first || grid[i] !== s.g[i])) { dropPeg(i, grid[i], Math.random() * 0.35, 0.7); grid[i] = 0; refreshCell(i); knocked++; }
   if (knocked) { shake = 0.35; for (let k2 = 0; k2 < Math.min(10, knocked / 8); k2++) click(0.6 + Math.random(), Math.random() * 0.5, 0.15); }
   const lead = knocked ? 650 : 150;
+  if (s.scroll) {
+    const sp = s.scroll.speed || 9;
+    startTicker(s.scroll.text, s.scroll.rainbow, s.scroll.colour || 1, sp, lead);
+    const pass = ticker ? (ticker.cols.length + COLS) / sp * 1000 : 0;
+    const t0 = now(); show.start = t0; show.built = t0 + lead + pass; show.next = show.built + 300;
+    dirty(); updCount();
+    $('plName').textContent = s.name; $('plCount').textContent = 'Slide ' + (k + 1) + ' of ' + slides.length;
+    return;
+  }
   const todo = []; for (let i = 0; i < N; i++) if (s.g[i] && grid[i] !== s.g[i]) { grid[i] = s.g[i]; todo.push(i); }
   const order = buildOrder(todo, sh.build);
   const perPeg = [60, 40, 28, 20, 14, 10, 7, 5, 3.5, 2.2][(sh.speed || 5) - 1];
@@ -953,18 +979,19 @@ function stepShow(d) {
   if (k < 0) k = show.slides.length - 1;
   goSlide(k);
 }
-function togglePause() { if (!show) return; show.paused = !show.paused; if (!show.paused && now() > show.next) show.next = now() + 800; setPauseIcon(); toast(show.paused ? 'Paused' : 'Playing'); }
+function togglePause() { if (!show) return; show.paused = !show.paused; if (show.paused) show.pausedAt = now(); else { const d = now() - (show.pausedAt || now()); show.built += d; show.next += d; if (now() > show.next) show.next = now() + 800; } setPauseIcon(); toast(show.paused ? 'Paused' : 'Playing'); }
 function setPauseIcon() { $('plIcon').innerHTML = show && show.paused ? '<path d="M7 4l13 8-13 8z"/>' : '<path d="M8 5v14M16 5v14"/>'; $('plPause').setAttribute('aria-label', show && show.paused ? 'Play' : 'Pause'); }
 function tickShow(t) {
   const prog = $('prog');
   if (show.paused) { prog.style.width = '0'; return; }
-  if (t < show.built) prog.style.width = '0';
+  if (t < show.built) prog.style.width = show.slides[show.i] && show.slides[show.i].scroll ? Math.max(0, (t - show.start) / (show.built - show.start) * 100) + '%' : '0';
   else prog.style.width = Math.min(100, (t - show.built) / (show.next - show.built) * 100) + '%';
   if (t >= show.next) stepShow(1);
 }
 function exitShow() {
   if (!show) return;
   const before = show.before; show = null;
+  if (ticker) { ticker = null; $('bStop').hidden = true; }
   document.body.classList.remove('playing', 'idle'); $('player').hidden = true;
   restore(before, true); toast('Show over');
 }
@@ -1072,7 +1099,7 @@ function frame_(t) {
     changed = true;
   }
   if (changed) dirty();
-  if (ticker) { ticker.acc += dt * scrollSpd; let moved = false; while (ticker.acc >= 1) { ticker.acc--; ticker.pos++; if (ticker.pos >= ticker.cols.length) ticker.pos = 0; moved = true; } if (moved) tickerStep(); }
+  if (ticker && !(show && show.paused)) { ticker.acc += dt * (ticker.speed || scrollSpd); let moved = false; while (ticker.acc >= 1) { ticker.acc--; ticker.pos++; if (ticker.pos >= ticker.cols.length) ticker.pos = 0; moved = true; } if (moved) tickerStep(); }
   if (show) tickShow(t);
   stepFalling(dt);
 
@@ -1114,8 +1141,8 @@ setTimeout(() => {
 </script>
 <script>
 // PWA-UPDATE-SYSTEM v2: auto-update, version banner, Check for updates. Do not remove this line.
-const APP_RELEASE='1.0.0-20261214-1';
-const APP_VERSION='1.0.0';
+const APP_RELEASE='1.1.0-20261214-1';
+const APP_VERSION='1.1.0';
 (function(){
   var LATER_KEY = 'glow-pegs-3d-update-later-v2';
   var BC_NAME = 'glow-pegs-3d-update-v2';
