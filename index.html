@@ -168,9 +168,10 @@ label.ck input{width:20px;height:20px;accent-color:var(--acc)}
   <p style="margin-top:12px">Brightness</p>
   <input type="range" id="bright" min="0.4" max="1.8" step="0.05" value="1.1" style="width:100%;accent-color:#ffd23a">
   <h2 style="margin-top:16px">Share code</h2>
-  <p>Copy your board as text, or paste a code to load one.</p>
+  <p>Copy your board as text, copy a link that opens it, or paste a code to load one.</p>
   <textarea id="code" aria-label="Board code" spellcheck="false"></textarea>
   <div class="row"><button id="bCopy" style="flex:1">Copy code</button><button id="bLoad" style="flex:1">Load code</button></div>
+  <div class="row"><button id="bCopyLink" style="flex:1">Copy link</button></div>
   <h2 style="margin-top:16px">Back up pictures and shows</h2>
   <p id="storeNote2"></p>
   <p>Copy a backup and keep it in a note or an email. Restoring adds back anything that's missing and never removes what's here.</p>
@@ -1032,6 +1033,60 @@ let brightness = 1.1; $('bright').oninput = e => { brightness = +e.target.value;
 $('bCopy').onclick = async () => { const s = encode(); $('code').value = s; try { await navigator.clipboard.writeText(s); toast('Board code copied'); } catch (e) { $('code').select(); toast('Select the code and copy it'); } };
 $('bLoad').onclick = () => { const g = decode($('code').value); if (!g) { toast('That code does not look right'); return; } stopTicker(); snapshot(); restore(g, true); closePanels(); toast('Board loaded'); };
 $('code').addEventListener('keydown', e => e.stopPropagation());
+
+// A shared board is the same GP1 text the Load button reads. The link is
+// origin + path + '#' + encodeURIComponent(code), so commas, asterisks and
+// colons survive copying. ?b= is read too, for when a host strips the hash.
+// The GP1 format itself is unchanged.
+function unwrapBoardCode(raw) {
+  if (raw == null) return '';
+  let s = String(raw).trim();
+  // Decode percent-escapes even when the text already starts with "GP1:".
+  // A link may arrive as GP1%3A..%2C.., as GP1:..%2A.., or already decoded,
+  // and a second pass covers a host that encoded the encoding. "*" "," and
+  // ":" are not special once the escapes are gone. GP1 text has no "%".
+  for (let n = 0; n < 2; n++) {
+    if (!/%[0-9A-Fa-f]{2}/.test(s)) break;
+    let next;
+    try { next = decodeURIComponent(s); } catch (e) { break; }
+    if (next === s) break;
+    s = next.trim();
+  }
+  return s;
+}
+function codeFromHash() {
+  const i = location.href.indexOf('#');
+  if (i < 0) return null;
+  const s = unwrapBoardCode(location.href.slice(i + 1));
+  return s.startsWith('GP1:') ? s : null;
+}
+function codeFromQuery() {
+  let params;
+  try { params = new URLSearchParams(location.search); } catch (e) { return null; }
+  if (!params.has('b')) return null;
+  return unwrapBoardCode(params.get('b'));
+}
+// Hash wins when it carries a GP1 code. Null means the page was not given a board link.
+function linkedBoardCode() {
+  const hash = codeFromHash();
+  if (hash) return hash;
+  return codeFromQuery();
+}
+function boardUrl(code) { return location.origin + location.pathname + '#' + encodeURIComponent(code); }
+function applyBoardCode(code, startup) {
+  const g = decode(code);
+  if (!g) { toast('That link does not look right'); return false; }
+  stopTicker(); snapshot(); restore(g, true);
+  if (startup) { for (const [i, a] of anim) a.t0 += Math.hypot(cx[i], cy[i]) * 30; }
+  closePanels(); toast('Board loaded');
+  return true;
+}
+$('bCopyLink').onclick = async () => {
+  const s = encode(); $('code').value = s;
+  const link = boardUrl(s);
+  try { await navigator.clipboard.writeText(link); toast('Link copied'); }
+  catch (e) { $('code').value = link; $('code').select(); toast('Select the link and copy it'); }
+};
 // ---------- slideshows ----------
 const SHOWS = 'glowpegs.shows.v1';
 function readShows() { return rawList(SHOWS).filter(x => !x.deleted && Array.isArray(x.slides)).sort((a, b) => (a.c || 0) - (b.c || 0)); }
@@ -1531,16 +1586,29 @@ camera.position.add(new THREE.Vector3(18, 10, 30));
 viewAnim = { from: camera.position.clone(), to: startView, tf: controls.target.clone(), tt: controls.target.clone(), t0: now() + 200 };
 requestAnimationFrame(t => { lastT = t; frame_(t); });
 $('loading').style.opacity = 0; setTimeout(() => $('loading').remove(), 700);
-setTimeout(() => {
+let boardReady = false;
+function startPlain() {
   if (saved && saved.some(v => v)) { restore(saved, true); for (const [i, a] of anim) a.t0 += Math.hypot(cx[i], cy[i]) * 30; }
   else { stampText('HELLO GLOW', true); undoS.length = 0; updUndo(); }
+}
+setTimeout(() => {
+  boardReady = true;
+  const code = linkedBoardCode();
+  if (code !== null && applyBoardCode(code, true)) return;
+  startPlain();
 }, 500);
+addEventListener('hashchange', () => {
+  if (!boardReady) return;
+  const code = codeFromHash();
+  if (!code) return;
+  applyBoardCode(code, false);
+});
 }
 </script>
 <script>
 // PWA-UPDATE-SYSTEM v2: auto-update, version banner, Check for updates. Do not remove this line.
-const APP_RELEASE='1.4.0-20261214-1';
-const APP_VERSION='1.4.0';
+const APP_RELEASE='1.5.0-20261215-1';
+const APP_VERSION='1.5.0';
 (function(){
   var LATER_KEY = 'glow-pegs-3d-update-later-v2';
   var BC_NAME = 'glow-pegs-3d-update-v2';
