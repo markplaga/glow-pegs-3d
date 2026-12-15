@@ -13,8 +13,8 @@
 //   Google Fonts are network-only and never cached. version.json is
 //   never intercepted. Non-GET requests are never intercepted.
 // - localStorage (saved pictures, shows and the board) is never touched.
-const RELEASE = '1.5.0-20261215-1';
-const DISPLAY_VERSION = '1.5.0';
+const RELEASE = '1.6.0-20261215-1';
+const DISPLAY_VERSION = '1.6.0';
 const NAMESPACE = 'pwa::markplaga/glow-pegs-3d::';
 const CACHE = NAMESPACE + RELEASE;
 const SHELL = [
@@ -92,7 +92,7 @@ self.addEventListener('fetch', e => {
   if (req.mode === 'navigate') {
     e.respondWith((async () => {
       // Version-consistent shell: this release's own cached page.
-      // The fragment (#GP1:...) never reaches the worker. A query
+      // The fragment (#GP1:... or #GP2:...) never reaches the worker. A query
       // such as ?b=GP1:... must still hit this cache: ignoreSearch
       // so a shared board link is served the same shell, online or
       // off, and is never stored as its own cache entry.
