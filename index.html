@@ -40,7 +40,7 @@ button svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;s
 .sw,.sw:hover,.sw.on{background:var(--c)}
 .sw.on{border-color:#fff;transform:scale(1.15);box-shadow:0 0 22px var(--c),0 0 4px #fff,inset 0 -6px 10px rgba(0,0,0,.35),inset 0 5px 8px rgba(255,255,255,.55)}
 .sw small{position:absolute;bottom:-3px;right:-3px;font-size:11px;line-height:1;background:#120c22;border-radius:6px;padding:2px 4px;color:var(--dim)}
-#palette{width:60px;min-height:34px;padding:0 4px;font-size:12px;border-radius:10px}
+#palette{width:56px;min-height:34px;padding:0 4px;font-size:12px;border-radius:10px}
 #swatches.many{display:grid;grid-template-columns:repeat(6,26px);gap:4px;padding:2px}
 #swatches.many .sw{width:26px;height:26px;min-width:26px;min-height:26px}
 #swatches.many .sw small{display:none}
@@ -100,7 +100,7 @@ label.ck input{width:20px;height:20px;accent-color:var(--acc)}
 #bAskOpen{border-color:rgba(255,210,58,.5)}
 #loading{position:fixed;inset:0;display:grid;place-items:center;z-index:9;background:#07060b;font-size:22px;font-weight:700;color:var(--dim);transition:opacity .6s}
 #help{position:fixed;left:84px;top:96px;color:var(--dim);font-size:14px;max-width:300px;z-index:1;pointer-events:none}
-@media(max-width:700px){#help{display:none}.sep{display:none}#dock{gap:8px;padding:8px 6px;border-radius:18px}#swatchGrp{gap:7px;padding:8px 5px;left:max(6px,env(safe-area-inset-left));border-radius:22px}#swatches{gap:7px}#palette{width:42px}#swatches.many{grid-template-columns:repeat(3,26px);gap:4px}#swatches.many .sw{width:26px;height:26px;min-width:26px;min-height:26px}.sw{width:32px;height:32px;min-width:32px;min-height:32px}.sw small{display:none}.bar{display:flex;gap:6px;overflow-x:auto;width:100%;padding:2px 2px 4px;scrollbar-width:none}.bar .grp{flex-wrap:nowrap;flex:none}.bar button,.bar select{flex:none}button{padding:0 10px}.lbl{display:none}.panel{top:64px;max-height:calc(100% - 200px)}}
+@media(max-width:700px){#help{display:none}.sep{display:none}#dock{gap:8px;padding:8px 6px;border-radius:18px}#swatchGrp{gap:7px;padding:8px 5px;left:max(6px,env(safe-area-inset-left));border-radius:22px}#swatches{gap:7px}#palette{width:48px}#swatches.many{grid-template-columns:repeat(3,26px);gap:4px}#swatches.many .sw{width:26px;height:26px;min-width:26px;min-height:26px}.sw{width:32px;height:32px;min-width:32px;min-height:32px}.sw small{display:none}.bar{display:flex;gap:6px;overflow-x:auto;width:100%;padding:2px 2px 4px;scrollbar-width:none}.bar .grp{flex-wrap:nowrap;flex:none}.bar button,.bar select{flex:none}button{padding:0 10px}.lbl{display:none}.panel{top:64px;max-height:calc(100% - 200px)}}
 @media(max-height:560px){#swatchGrp{top:88px;bottom:auto;transform:none;padding:8px;border-radius:20px;max-height:calc(100% - 96px - 140px)}#swatches,#swatches.many{display:grid;grid-template-columns:repeat(3,28px);gap:6px}#swatches .sw,#swatches.many .sw{width:26px;height:26px;min-width:26px;min-height:26px}#swatches .sw small{display:none}#help{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -176,7 +176,7 @@ label.ck input{width:20px;height:20px;accent-color:var(--acc)}
   <p style="margin-top:12px">Brightness</p>
   <input type="range" id="bright" min="0.4" max="1.8" step="0.05" value="1.1" style="width:100%;accent-color:#ffd23a">
   <h2 style="margin-top:16px">Share code</h2>
-  <p>Copy your board as text, copy a link that opens it, or paste a code to load one. Pictures that only use Standard colours keep the original code.</p>
+  <p>Copy your board as text, copy a link that opens it, or paste a code to load one. Pictures that only use the first 9 colours keep the original code.</p>
   <textarea id="code" aria-label="Board code" spellcheck="false"></textarea>
   <div class="row"><button id="bCopy" style="flex:1">Copy code</button><button id="bLoad" style="flex:1">Load code</button></div>
   <div class="row"><button id="bCopyLink" style="flex:1">Copy link</button></div>
@@ -191,9 +191,9 @@ label.ck input{width:20px;height:20px;accent-color:var(--acc)}
 </div>
 
 <div id="swatchGrp" role="toolbar" aria-label="Peg colours">
-  <select id="palette" aria-label="Colour palette" title="Colour palette">
-    <option value="std">Standard</option>
-    <option value="ext">Extended</option>
+  <select id="palette" aria-label="Colour palette: 9 or 54 colours" title="Colour palette: 9 or 54 colours">
+    <option value="std">9</option>
+    <option value="ext">54</option>
   </select>
   <div id="swatches"></div>
 </div>
@@ -1135,10 +1135,10 @@ function setPalette(id, opts) {
   if (id === paletteId) { if (sel) sel.value = id; return true; }
   if (id === 'std' && !opts.force && pictureHasExtended()) {
     if (ticker || show) {
-      toast(ticker && ticker.kind === 'anim' ? 'Stop the animation before switching to Standard' : 'Stop the scrolling text before switching to Standard');
+      toast(ticker && ticker.kind === 'anim' ? 'Stop the animation before switching to 9 colours' : 'Stop the scrolling text before switching to 9 colours');
       return false;
     }
-    const ok = confirm('Standard only has the original 9 colours. Each peg that uses another colour will change to the nearest Standard colour. You can undo this.\n\nSwitch to Standard?');
+    const ok = confirm('Switching to the 9-colour palette changes each peg that uses another colour to the nearest of the 9. You can undo this.\n\nSwitch to 9 colours?');
     if (!ok) return false;
     snapshot();
     const g = grid.slice();
@@ -1150,7 +1150,7 @@ function setPalette(id, opts) {
     setColour(colour);
     restore(g, false);
     reframe();
-    toast('Matched each peg to the nearest Standard colour');
+    toast('Matched each peg to the nearest of the 9 colours');
     return true;
   }
   if (colour > (id === 'ext' ? EXT_PAL.length : 9)) colour = NEAREST[colour] || 1;
@@ -1918,8 +1918,8 @@ addEventListener('hashchange', () => {
 </script>
 <script>
 // PWA-UPDATE-SYSTEM v2: auto-update, version banner, Check for updates. Do not remove this line.
-const APP_RELEASE='1.6.1-20261217-1';
-const APP_VERSION='1.6.1';
+const APP_RELEASE='1.6.2-20261217-1';
+const APP_VERSION='1.6.2';
 (function(){
   var LATER_KEY = 'glow-pegs-3d-update-later-v2';
   var BC_NAME = 'glow-pegs-3d-update-v2';
