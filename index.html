@@ -1871,9 +1871,19 @@ $('bDroneCopy').onclick = async () => {
   try { await navigator.clipboard.writeText(x.text); toast('Drone show copied'); }
   catch (e) { const t = $('droneTxt'); t.value = x.text; t.hidden = false; t.select(); toast('Select the drone show and copy it'); }
 };
-$('bDroneSave').onclick = () => {
+// On claude.ai the page can't start a download itself; the downloads capability asks the viewer.
+const inClaude = !!(window.claude && typeof window.claude.use === 'function');
+let droneDl = null;
+if (inClaude) window.claude.use('downloads').then(d => { droneDl = d; }).catch(() => { });
+$('bDroneSave').onclick = async () => {
   const x = droneExport(); if (!x) return;
   const name = (x.r.show.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'glow-pegs') + '.drone-show.json';
+  if (inClaude) {
+    if (!droneDl) { toast('Saving a file isn\u2019t available here. Use Copy drone show instead.'); return; }
+    try { await droneDl.save({ filename: name, data: x.text }); toast('Drone show file saved'); }
+    catch (e) { const c = e && e.code; toast(c === 'declined' ? 'File not saved' : c === 'rate_limited' ? 'Wait a moment, then try again' : 'Saving a file isn\u2019t available here. Use Copy drone show instead.'); }
+    return;
+  }
   try {
     const url = URL.createObjectURL(new Blob([x.text], { type: 'application/json' }));
     const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
