@@ -13,8 +13,8 @@
 //   Google Fonts are network-only and never cached. version.json is
 //   never intercepted. Non-GET requests are never intercepted.
 // - localStorage (saved pictures, shows and the board) is never touched.
-const RELEASE = '1.7.0-20261218-1';
-const DISPLAY_VERSION = '1.7.0';
+const RELEASE = '1.7.1-20261218-1';
+const DISPLAY_VERSION = '1.7.1';
 const NAMESPACE = 'pwa::markplaga/glow-pegs-3d::';
 const CACHE = NAMESPACE + RELEASE;
 const SHELL = [
