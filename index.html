@@ -180,6 +180,12 @@ label.ck input{width:20px;height:20px;accent-color:var(--acc)}
   <textarea id="code" aria-label="Board code" spellcheck="false"></textarea>
   <div class="row"><button id="bCopy" style="flex:1">Copy code</button><button id="bLoad" style="flex:1">Load code</button></div>
   <div class="row"><button id="bCopyLink" style="flex:1">Copy link</button></div>
+  <h2 style="margin-top:16px">Drone show</h2>
+  <p>Turn this picture into a show for the Drone Show Simulator. Each peg becomes a drone in its own colour. If you picked a light show like Twinkle, Chase or Sparkle, the drones play it too. In the simulator, press Load show, then paste the show or open the file.</p>
+  <div class="row"><input type="text" id="droneName" maxlength="60" aria-label="Drone show title" placeholder="Show title (Glow Pegs picture)"></div>
+  <div class="row"><button id="bDroneCopy" style="flex:1">Copy drone show</button><button id="bDroneSave" style="flex:1">Download file</button></div>
+  <p id="droneNote" role="status" aria-live="polite"></p>
+  <textarea id="droneTxt" aria-label="Drone show" spellcheck="false" readonly hidden></textarea>
   <h2 style="margin-top:16px">Back up pictures and shows</h2>
   <p id="storeNote2"></p>
   <p>Copy a backup and keep it in a note or an email. Restoring adds back anything that's missing and never removes what's here.</p>
@@ -1779,6 +1785,103 @@ addEventListener('keydown', e => {
   else if (k === 'escape') closePanels();
 });
 
+// ---------- drone show export ----------
+// Turns the board into a show file for the Drone Show Simulator
+// (github.com/markplaga/drone-show, format "drone-show/1", see its PROTOCOL.md).
+// Each lit peg becomes one drone, in the peg's colour, on a wall of light that
+// faces the crowd. Neighbouring pegs sit 2.3 m apart in the sky. A board with
+// more than 1000 pegs (the simulator's limit) drops pegs evenly, colour by colour.
+// The show lifts off to a low level grid, flies up into the picture, holds it
+// and lands. Transition times follow the protocol's speed and climb rules with
+// room to spare, so the simulator's safety check passes.
+// DRONE-EXPORT-BEGIN
+function buildDroneShow(cells, geo, opts) {
+  opts = opts || {};
+  const SP = 2.3, MAXD = 1000, PIC_Y = 62, LIFT_Y = 24, LIFT_SP = 2.5;
+  const r2 = v => Math.round(v * 100) / 100;
+  const groups = new Map(); let total = 0;
+  for (let i = 0; i < geo.N; i++) {
+    const v = cells[i];
+    if (!v || !geo.valid[i] || !geo.pal[v - 1]) continue;
+    if (!groups.has(v)) groups.set(v, []);
+    groups.get(v).push([r2(geo.cx[i] * SP), r2(geo.cy[i] * SP)]);
+    total++;
+  }
+  if (!total) return null;
+  // Share the drones out by colour (largest remainder), then thin each colour evenly.
+  const cols = [...groups.keys()];
+  let keep = cols.map(v => groups.get(v).length);
+  if (total > MAXD) {
+    const exact = keep.map(n => n * MAXD / total), base = exact.map(Math.floor);
+    let left = MAXD - base.reduce((a, b) => a + b, 0);
+    exact.map((e, k) => [e - base[k], k]).sort((a, b) => b[0] - a[0]).forEach(([, k]) => { if (left > 0) { base[k]++; left--; } });
+    keep = base;
+  }
+  const layers = []; let drones = 0, minY = Infinity, maxY = -Infinity, maxX = 0;
+  cols.forEach((v, k) => {
+    const all = groups.get(v), want = keep[k];
+    if (!want) return;
+    const step = all.length / want, pts = [];
+    for (let j = 0; j < want; j++) pts.push(all[Math.floor(j * step)]);
+    for (const p of pts) { minY = Math.min(minY, p[1]); maxY = Math.max(maxY, p[1]); maxX = Math.max(maxX, Math.abs(p[0])); }
+    layers.push({ name: geo.pal[v - 1][0], shape: 'points', count: pts.length, center: [0, PIC_Y, 0], color: geo.pal[v - 1][1], points: pts });
+    drones += pts.length;
+  });
+  // Seconds needed: 0.32 s per metre of climb, 0.2 s per metre flown (PROTOCOL.md), plus 20%.
+  const need = (climb, dist) => Math.ceil(Math.max(0.32 * climb, 0.2 * dist) * 1.2);
+  const gcols = Math.ceil(Math.sqrt(drones)), grows = Math.ceil(drones / gcols);
+  const gw = (gcols - 1) * LIFT_SP, gd = (grows - 1) * LIFT_SP;
+  const padHalf = (gcols - 1) * 2 / 2;
+  const liftT = Math.max(12, need(LIFT_Y, Math.hypot(LIFT_Y, Math.abs(gw / 2 - padHalf) * 1.5 + 4)));
+  const topY = PIC_Y + maxY, lowY = PIC_Y + minY;
+  const climb = Math.max(topY - LIFT_Y, Math.abs(lowY - LIFT_Y));
+  const picT = Math.max(14, need(climb, Math.hypot(climb, gw / 2 + maxX, gd / 2)));
+  const landT = Math.max(16, need(topY * 1.1, Math.hypot(topY, maxX + padHalf)));
+  const FX = { twinkle: 'twinkle', chase: { type: 'chase', axis: 'x', speed: 0.4, amount: 0.5 }, pulse: { type: 'pulse', speed: 0.3, amount: 0.5 }, sparkle: 'sparkle', ripple: { type: 'chase', axis: 'radial', speed: 0.3, amount: 0.5 } };
+  const effect = FX[opts.effect] || 'none';
+  const title = String(opts.title || 'Glow Pegs picture').trim().slice(0, 80) || 'Glow Pegs picture';
+  const show = {
+    format: 'drone-show/1',
+    title,
+    author: 'Glow Pegs 3D',
+    description: total > drones ? `A Glow Pegs picture of ${total} pegs, flown by ${drones} drones (the simulator's limit), one peg in every few left out.` : `A Glow Pegs picture of ${total} pegs, one drone per peg.`,
+    drones,
+    scenes: [
+      { name: 'Lift off', transition: liftT, hold: 2, formation: { shape: 'grid', plane: 'xz', size: [r2(gw), r2(gd)], cols: gcols, center: [0, LIFT_Y, 0], brightness: 0.6 }, color: '#fff3dc' },
+      { name: title, transition: picT, hold: 15, layers, effect },
+      { name: 'Land', transition: landT, hold: 2, formation: { shape: 'pad' } }
+    ]
+  };
+  return { show, pegs: total, drones, seconds: Math.round(5 + liftT + 2 + picT + 15 + landT + 2) };
+}
+// DRONE-EXPORT-END
+
+function droneExport() {
+  const r = buildDroneShow(grid, { N, valid, cx, cy, pal: EXT_PAL }, { title: $('droneName').value, effect: fx });
+  if (!r) { $('droneNote').textContent = ''; toast('Put some pegs in first'); return null; }
+  const m = Math.floor(r.seconds / 60), sec = r.seconds % 60;
+  $('droneNote').textContent = (r.pegs > r.drones
+    ? `Your picture has ${r.pegs} pegs and the simulator flies up to 1000 drones, so ${r.drones} drones fly it with a few pegs left out. `
+    : `${r.drones} drone${r.drones === 1 ? '' : 's'}, one for each peg. `) + `The show runs about ${m} min ${sec} s and stays within the simulator's safety rules.`;
+  return { r, text: JSON.stringify(r.show) };
+}
+$('droneName').addEventListener('keydown', e => e.stopPropagation());
+$('bDroneCopy').onclick = async () => {
+  const x = droneExport(); if (!x) return;
+  try { await navigator.clipboard.writeText(x.text); toast('Drone show copied'); }
+  catch (e) { const t = $('droneTxt'); t.value = x.text; t.hidden = false; t.select(); toast('Select the drone show and copy it'); }
+};
+$('bDroneSave').onclick = () => {
+  const x = droneExport(); if (!x) return;
+  const name = (x.r.show.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'glow-pegs') + '.drone-show.json';
+  try {
+    const url = URL.createObjectURL(new Blob([x.text], { type: 'application/json' }));
+    const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    toast('Drone show file saved');
+  } catch (e) { toast('This browser could not save a file. Use Copy drone show instead.'); }
+};
+
 // ---------- view ----------
 const target = new THREE.Vector3();
 let shiftY = 0, shiftX = 0;
@@ -1918,8 +2021,8 @@ addEventListener('hashchange', () => {
 </script>
 <script>
 // PWA-UPDATE-SYSTEM v2: auto-update, version banner, Check for updates. Do not remove this line.
-const APP_RELEASE='1.6.2-20261217-1';
-const APP_VERSION='1.6.2';
+const APP_RELEASE='1.7.0-20261218-1';
+const APP_VERSION='1.7.0';
 (function(){
   var LATER_KEY = 'glow-pegs-3d-update-later-v2';
   var BC_NAME = 'glow-pegs-3d-update-v2';
